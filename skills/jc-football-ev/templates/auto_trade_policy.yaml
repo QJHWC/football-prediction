@@ -1,0 +1,57 @@
+# 自动交易策略配置。默认最保守：只监控，不下单。
+# 解析器为本 skill 内置的简化 YAML 子集（两层嵌套 + 列表 + 标量），不要使用锚点/多行字符串。
+
+trade_mode: monitor_only   # monitor_only | paper | confirm | auto_guarded
+
+# 报价 / 下单默认参数
+quote_defaults:
+  order_type: MARKET       # MARKET | LIMIT
+  chain_id: "56"
+  funding_source: MPC      # MPC | CEX
+  account_type: FUNDING    # SPOT | FUNDING
+  fee_rate_bps: 200
+  default_slippage_bps: 200
+
+# 异常资金监控触发规则
+abnormal_rules:
+  price_jump_pct_5min: 8
+  volume_jump_usd_5min: 50000
+  whale_position_delta_usd: 30000
+  same_side_whale_count: 2
+  liquidity_drop_pct_5min: 25
+  late_stage_minutes_before_settlement: 30
+
+# 信号评分维度权重（合计 1.0）
+signal_weights:
+  market_prob: 0.25
+  whale_same_side: 0.25
+  price_change: 0.15
+  volume_change: 0.15
+  football_logic: 0.10
+  price_value: 0.10
+
+# 分层阈值
+grade_thresholds:
+  A: 0.70
+  B: 0.55
+  C: 0.40
+  late_stage_price: 0.95   # 达到此价进入 X 级，不追
+
+# Mode 3 小额自动下单限制
+auto_guard:
+  max_order_usdt: 20
+  max_match_exposure_usdt: 80
+  max_daily_loss_usdt: 100
+  max_slippage_bps: 200
+  cooldown_seconds: 90
+  require_signal_grade: A
+
+# 自动模式允许 / 禁止的市场类型
+auto_allowed:
+  allowed_markets:
+    - team_to_advance
+    - total
+    - moneyline
+  blocked_markets:
+    - exact_score
+    - penalty

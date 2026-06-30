@@ -1,0 +1,7 @@
+match,keyword,market_type,allow_auto,max_match_exposure_usdt,notes
+Netherlands Morocco,Netherlands Morocco,team_to_advance,false,80,晋级盘优先于比分；重点看摩洛哥晋级资金流
+Netherlands Morocco,Netherlands Morocco,total,false,60,O/U 2.5；低比分剧本
+Brazil Japan,Brazil Japan,moneyline,false,80,胜平负主方向
+Brazil Japan,Brazil Japan,spread,false,60,让球；判断巴西是否穿盘
+Germany Paraguay,Germany Paraguay,moneyline,false,80,胜平负主方向
+Germany Paraguay,Germany Paraguay,team_to_advance,false,60,晋级盘
