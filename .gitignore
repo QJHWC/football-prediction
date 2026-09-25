@@ -1,0 +1,80 @@
+# SSH 私钥 / 证书 —— 绝不提交
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+
+# 环境变量与密钥
+.env
+**/.env
+.env.*
+**/.env.*
+!**/.env.example
+credentials.json
+**/credentials.json
+secrets.json
+**/secrets.json
+**/.secrets/
+**/secrets/
+
+# Python 缓存
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# 根目录运行数据；仅允许显式脱敏 fixture / 示例进入 Git
+/data/**
+!/data/
+!/data/**/
+!/data/**/.gitkeep
+!/data/README.md
+!/data/fixtures/**
+!/data/examples/**
+
+# 敏感运行产物（测试 fixture 不在 data 下，不受影响）
+**/data/order_logs/
+**/data/runtime/
+**/data/wallet_cache*/
+**/data/whale_profiles/
+**/data/whale_winrate/
+**/data/inplay_intents/
+**/data/inplay_events/
+**/data/inplay_state/
+**/data/cloud_sell_plans/active_sell_plan.json
+**/data/cloud_sell_plans/quarantine/
+**/data/**/*.jsonl
+**/data/**/*.log
+**/data/**/*.sqlite
+**/data/**/*.sqlite3
+**/data/**/*.db-wal
+**/data/**/*.db-shm
+
+# 临时/实时报告；审计文档和事故复盘仍可跟踪
+**/reports/runtime_inventory/
+**/reports/live_monitor/
+**/reports/tmp/
+**/reports/**/*.tmp
+
+# 系统文件
+.DS_Store
+.cursor/
+.vscode/
+.idea/
+
+# 开源排除：本地实验大文件 / 论文 / 服务器笔记（ському按严格排除）
+*.pdf
+REMOTE_JP_SERVER_NOTES.md
+jp_bian.pem
+skills/jc-football-ev/.env
+
+# reports 全量默认不进开源（体积大：outcomes.jsonl 可达 900MB+，且含本地运行产物）
+/reports/**
+!/reports/
+!/reports/**/
+!/reports/**/.gitkeep
+!/reports/README.md
+# 如需公开脱敏示例，请放到 data/examples/ 或 data/fixtures/（白名单）

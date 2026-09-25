@@ -1,0 +1,3 @@
+date,match,home,away,primary_direction,predicted_scores,home_lambda,away_lambda,scoring_motivation_score,opponent_goal_threat,team_goals_for,team_goals_against,award_motivation,motivation_evidence,notes
+2026-07-02,England vs. DR Congo,England,DR Congo,home,2:1|2:0|1:0|3:0,2.453,0.453,0.70,0.25,,,,奖项/射手动机只做弱加分；当前比分簇 3/4 带 0，1:1 必须被严格拦截,"用户重点：英格兰 2:1/2:0/1:0/3:0；优先让球和总进球，不用 1:1 硬凑营收"
+2026-07-02,Belgium vs. Senegal,Belgium,Senegal,away,1:2,1.12,2.12,0.60,0.55,,,,双方均有进球脚本；但 1:1 只有价格低于模型上限才可做,"只作为第2场攻击候选；不做主仓"

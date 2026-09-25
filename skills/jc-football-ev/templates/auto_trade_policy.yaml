@@ -1,7 +1,16 @@
 # 自动交易策略配置。默认最保守：只监控，不下单。
 # 解析器为本 skill 内置的简化 YAML 子集（两层嵌套 + 列表 + 标量），不要使用锚点/多行字符串。
 
-trade_mode: monitor_only   # monitor_only | paper | confirm | auto_guarded
+trade_mode: monitor_only   # monitor_only | paper | confirm | auto_restricted | auto_guarded
+
+# 常驻自动交易执行器。默认允许 paper 消费计划/意图；真钱执行必须同时满足：
+# 1) trade_mode=auto_guarded；2) systemd/CLI 带 --allow-real；
+# 3) .env 中 AUTO_TRADE_ALLOW_REAL=1；4) binance_place_order 再带 --allow-real-buy。
+executor:
+  enabled: true
+  quote_max_age_seconds: 8
+  max_orders_per_cycle: 2
+  real_money_enabled: false
 
 # 报价 / 下单默认参数
 quote_defaults:
@@ -16,7 +25,9 @@ quote_defaults:
 abnormal_rules:
   price_jump_pct_5min: 8
   volume_jump_usd_5min: 50000
-  whale_position_delta_usd: 30000
+  whale_position_delta_usd: 30000       # 兼容旧键；仅估值日志，不再代表 BUY/SELL
+  whale_trade_flow_usd: 30000           # 仅官方 activity/trade 或可验证 OrderFilled
+  valuation_change_log_usd: 1           # currentValue 估值变化只落盘，不触发方向推送
   same_side_whale_count: 2
   liquidity_drop_pct_5min: 25
   late_stage_minutes_before_settlement: 30
@@ -45,6 +56,12 @@ auto_guard:
   max_slippage_bps: 200
   cooldown_seconds: 90
   require_signal_grade: A
+  max_moneyline_yes_per_match: 1
+  max_auto_buy_price: 0.90
+  require_semantic_confirmation: true
+  require_strategy_script: true
+  require_exit_plan: true
+  require_multi_signal_confirmation: true
 
 # 自动模式允许 / 禁止的市场类型
 auto_allowed:
@@ -52,6 +69,65 @@ auto_allowed:
     - team_to_advance
     - total
     - moneyline
+    - draw
+    - btts
   blocked_markets:
     - exact_score
     - penalty
+    - halftime
+    - corners
+  specialty_allowed_markets:
+    - exact_score
+    - spread
+    - penalty
+    - extra_time
+    - first_to_score
+  require_fulltime_main_market: true
+  blocked_topic_keywords:
+    - halftime
+    - half time
+    - 1st half
+    - first half
+    - leading at halftime
+    - ht result
+    - more markets
+    - exact score
+    - spread
+    - handicap
+    - o/u
+    - over/under
+    - under
+    - over
+    - both teams to score
+    - corner
+
+# 持仓管理：默认只托管机器人仓位；手动仓位只同步和提醒，不自动卖出。
+position_management:
+  auto_sell_bot_positions: true
+  auto_sell_manual_positions: false
+  manual_trustee_requires_exit_plan: true
+  manual_trustee_requires_explicit_stop: true
+  alert_only_for_manual_positions: true
+  auto_reverse_buy_after_sell: true
+  reverse_buy_requires_sell_profit: true
+  reverse_buy_min_profit_usdt: 5
+  reverse_buy_profit_fraction: 0.35
+  reverse_buy_max_usdt: 20
+
+# 顶级持仓画像 + 聪明钱分类阈值
+holder_analysis:
+  whale_min_usd: 20000                 # 该 outcome 持仓 USD 达到此值才算"巨鲸"
+  bot_market_count: 80                 # 覆盖 >N 个不同事件视为机器人/做市
+  smart_money_min_pnl_usd: 5000        # 兼容旧键；解释为已结算足球 event 重构 PnL
+  smart_money_min_historical_soccer_pnl_usd: 5000
+  smart_money_min_soccer_events: 20
+  smart_money_min_soccer_roi: 0.02
+  smart_money_min_soccer_wilson_lb: 0.50
+  smart_money_max_entry_price: 0.90
+  smart_money_max_hedged_event_ratio: 0.20
+  smart_money_min_value_usd: 30000     # 当前组合总值 >= 此值
+  smart_money_max_market_count: 60     # 仓位太分散不算聪明钱
+  worldcup_focus_min_ratio: 0.20       # 世界杯仓位价值占比 >= 此值视为重点关注
+  hedger_min_both_sides_usd: 1000      # 同市场 Yes+No 都 >= 此值视为对冲
+  top_n_per_outcome: 20                # 每个 outcome 反查的 top-N 持仓
+  profile_cache_hours: 12              # 画像缓存有效期（小时）

@@ -1,0 +1,73 @@
+{
+  "watchlist": [
+    {
+      "wallet": "0x1111111111111111111111111111111111111111",
+      "label": "fixture-whale",
+      "type": "directional_whale",
+      "is_followable": true,
+      "weight": 0.8,
+      "provenance": [
+        {
+          "source": "fixed_watchlist",
+          "label": "fixture-whale"
+        }
+      ]
+    }
+  ],
+  "position_before": {
+    "title": "France vs Sweden",
+    "eventSlug": "france-sweden",
+    "conditionId": "condition-home",
+    "asset": "token-home-yes",
+    "outcome": "Yes",
+    "size": 100000,
+    "avgPrice": 0.35,
+    "curPrice": 0.4,
+    "currentValue": 40000
+  },
+  "position_price_changed": {
+    "title": "France vs Sweden",
+    "eventSlug": "france-sweden",
+    "conditionId": "condition-home",
+    "asset": "token-home-yes",
+    "outcome": "Yes",
+    "size": 100000,
+    "avgPrice": 0.35,
+    "curPrice": 0.5,
+    "currentValue": 50000
+  },
+  "official_trade_same_valuation": {
+    "id": "activity-trade-1",
+    "type": "TRADE",
+    "side": "BUY",
+    "usdcSize": 35000,
+    "size": 70000,
+    "price": 0.5,
+    "timestamp": 2000,
+    "title": "France vs Sweden",
+    "eventSlug": "france-sweden",
+    "conditionId": "condition-home",
+    "asset": "token-home-yes",
+    "outcome": "Yes"
+  },
+  "valid_order_filled": {
+    "event": "OrderFilled",
+    "transactionHash": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "blockNumber": 123456,
+    "logIndex": 7,
+    "maker": "0x1111111111111111111111111111111111111111",
+    "taker": "0x2222222222222222222222222222222222222222",
+    "makerAssetId": "0",
+    "takerAssetId": "token-home-yes",
+    "makerAmountFilled": 25000000,
+    "takerAmountFilled": 50000000,
+    "collateralAssetId": "0",
+    "outcomeTokenId": "token-home-yes",
+    "conditionId": "condition-home",
+    "collateralDecimals": 6,
+    "outcomeDecimals": 6,
+    "title": "France vs Sweden",
+    "eventSlug": "france-sweden",
+    "outcome": "Yes"
+  }
+}

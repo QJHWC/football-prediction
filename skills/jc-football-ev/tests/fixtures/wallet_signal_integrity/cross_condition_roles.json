@@ -1,0 +1,102 @@
+{
+  "event": {
+    "event_id": "fixture-match",
+    "slug": "fixture-france-sweden",
+    "title": "France vs Sweden",
+    "home": "France",
+    "away": "Sweden",
+    "markets": [
+      {
+        "conditionId": "condition-home",
+        "sports_market_type": "moneyline",
+        "market_type": "moneyline",
+        "group_item": "France",
+        "question": "Will France win?",
+        "outcomes": [
+          {
+            "name": "Yes",
+            "price": 0.4,
+            "top_holders": [
+              {"wallet": "0xhedge", "amount": 1000},
+              {"wallet": "0xmm", "amount": 1000},
+              {"wallet": "0xarb", "amount": 100, "entry_price": 0.3},
+              {"wallet": "0xbot", "amount": 500},
+              {"wallet": "0xunknown", "amount": 700}
+            ]
+          },
+          {
+            "name": "No",
+            "price": 0.6,
+            "top_holders": [
+              {"wallet": "0xmm", "amount": 1000}
+            ]
+          }
+        ]
+      },
+      {
+        "conditionId": "condition-draw",
+        "sports_market_type": "moneyline",
+        "market_type": "draw",
+        "group_item": "Draw (France vs Sweden)",
+        "question": "Will France vs Sweden end in a draw?",
+        "outcomes": [
+          {
+            "name": "Yes",
+            "price": 0.3,
+            "top_holders": [
+              {"wallet": "0xhedge", "amount": 1000},
+              {"wallet": "0xarb", "amount": 100, "entry_price": 0.3}
+            ]
+          },
+          {
+            "name": "No",
+            "price": 0.97,
+            "top_holders": [
+              {"wallet": "0xsafety", "amount": 1000}
+            ]
+          }
+        ]
+      },
+      {
+        "conditionId": "condition-away",
+        "sports_market_type": "moneyline",
+        "market_type": "moneyline",
+        "group_item": "Sweden",
+        "question": "Will Sweden win?",
+        "outcomes": [
+          {
+            "name": "Yes",
+            "price": 0.3,
+            "top_holders": [
+              {"wallet": "0xarb", "amount": 100, "entry_price": 0.3},
+              {"wallet": "0xsmart", "amount": 1000}
+            ]
+          },
+          {
+            "name": "No",
+            "price": 0.7,
+            "top_holders": []
+          }
+        ]
+      }
+    ]
+  },
+  "profile_classes": {
+    "0xhedge": "directional_whale",
+    "0xmm": "market_maker",
+    "0xarb": "directional_whale",
+    "0xbot": "hft_bot",
+    "0xunknown": "unknown",
+    "0xsafety": "safety_farmer",
+    "0xsmart": "smart_money"
+  },
+  "expected_roles": {
+    "0xhedge": "portfolio_hedge",
+    "0xmm": "market_maker",
+    "0xarb": "arbitrage",
+    "0xbot": "hft_bot",
+    "0xunknown": "directional",
+    "0xsafety": "safety",
+    "0xsmart": "directional"
+  }
+}

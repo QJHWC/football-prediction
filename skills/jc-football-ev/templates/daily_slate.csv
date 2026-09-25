@@ -1,0 +1,4 @@
+date,match_id,match,home,away,play,handicap,outcome,sporttery_sp,signana_prob,polymarket_raw_prob,opta_prob,elo_prob,bookmaker_consensus_prob,poisson_prob,xg_model_prob,manual_prob,news_adjustment,lineup_adjustment,market_movement_adjustment,is_single_allowed,single_marker_source,is_pass_allowed,allowed_pass_types,probability_source,notes,account_signal_score,account_signal_notes,recommended_play_type,stable_or_attack,scenario_loss_if_wrong
+2026-06-21,周六033,荷兰 vs 瑞典,荷兰,瑞典,SPF,,主胜,1.53,0.49,0.57,,,,,,,0,0,0,false,manual:no_blue_single,true,2x1|3x1,signana+polymarket,example row; replace with today's screenshot data,,,,,
+2026-06-21,周六033,荷兰 vs 瑞典,荷兰,瑞典,SPF,,平,3.83,0.29,0.24,,,,,,,0,0,0,false,manual:no_blue_single,true,2x1|3x1,signana+polymarket,example row,,,,,
+2026-06-21,周六033,荷兰 vs 瑞典,荷兰,瑞典,SPF,,客胜,4.65,0.22,0.21,,,,,,,0,0,0,false,manual:no_blue_single,true,2x1|3x1,signana+polymarket,example row,,,,,

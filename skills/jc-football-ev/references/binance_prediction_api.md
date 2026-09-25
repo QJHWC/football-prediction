@@ -30,16 +30,23 @@
 
 Base URL 默认 `https://api.binance.com`，可用 `BINANCE_BASE_URL` 覆盖。
 
-## 签名（标准 Binance SAPI SIGNED）
+## 签名（标准 Binance SAPI SIGNED，默认 HMAC）
 
-所有上述端点都是 SIGNED 端点：
+所有 SAPI 签名端点采用 HMAC-SHA256：
 
 1. 组装请求参数（含 `timestamp` 毫秒，可选 `recvWindow`）。
-2. 把参数拼成查询串 `queryString`（`urlencode`，按代码里固定顺序）。
+2. 把参数拼成查询串 `queryString`（`urlencode`）。
 3. `signature = HMAC_SHA256(secret=BINANCE_API_SECRET, msg=queryString)`，hex。
 4. 把 `signature` 追加到查询串末尾。
 5. Header 加 `X-MBX-APIKEY: <BINANCE_API_KEY>`。
-6. GET 把签名查询串放 URL；POST 习惯上仍把全部参数放查询串（本 skill 采用查询串签名方式，body 留空），与 Binance SAPI 兼容。
+6. GET/POST 均使用查询串方式，body 留空（POST 不带 form body）。
+
+`.env` 配置：
+- `BINANCE_API_KEY` / `BINANCE_API_SECRET`：币安 API 管理「系统生成」类型 key。
+- `BINANCE_KEY_TYPE=HMAC`（默认即可）。
+
+> 注：`binance_common.py` 在底层也兼容 `ED25519` / `RSA`（自行生成密钥），但当前不
+> 主推；遇到币安服务维护无法创建 HMAC key 时再考虑切换。
 
 `place-order-bundle` 额外需要 SAS：实际 SAS 头/签名由币安在开通 SAS 时下发的方式决定。本 skill 的 `binance_place_order.py` 预留 `BINANCE_SAS_TOKEN`/`extra headers` 注入点，真实下单前必须先用官方 FAQ 确认当前 SAS 头格式，再填入 `.env`。
 

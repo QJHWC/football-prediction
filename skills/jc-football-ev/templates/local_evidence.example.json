@@ -1,0 +1,31 @@
+{
+  "business_date": "2026-09-07",
+  "example_only": true,
+  "matches": [
+    {
+      "match_id": "周一001",
+      "home": "主队A",
+      "away": "客队A",
+      "references": [
+        {
+          "source": "SYNTHETIC_BOOKMAKER_EXAMPLE",
+          "source_url": "https://example.com/not-real-data",
+          "lineage": "example_bookmaker",
+          "observed_at": "2026-09-07T16:00:00+08:00",
+          "uses_sporttery": false,
+          "settlement_scope": "regulation_90",
+          "kind": "bookmaker",
+          "odds_1x2": {"home": 1.95, "draw": 3.7, "away": 4.2},
+          "total": {"line": 2.5, "over_odds": 1.95, "under_odds": 1.95}
+        }
+      ],
+      "context": {
+        "verified": false,
+        "checked_at": "2026-09-07T16:00:00+08:00",
+        "sources": [],
+        "summary": "EXAMPLE ONLY: replace with verified injuries, rotation and schedule context",
+        "risk_flags": ["示例数据，未核实"]
+      }
+    }
+  ]
+}

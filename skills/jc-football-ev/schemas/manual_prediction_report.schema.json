@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local.invalid/manual_prediction_report.schema.json",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "report_id",
+    "artifact_hash",
+    "generated_at",
+    "as_of",
+    "release_version",
+    "model_version",
+    "execution_policy",
+    "registry",
+    "model_registry",
+    "input_snapshot",
+    "calibration_by_market_type",
+    "matches",
+    "integrity"
+  ],
+  "properties": {
+    "schema_version": {"const": "jc-manual-prediction-report/v1"},
+    "artifact_hash": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "execution_policy": {
+      "type": "object",
+      "required": ["mode", "non_executable", "real_money_enabled", "output_namespace"],
+      "properties": {
+        "mode": {"const": "manual_reference_only"},
+        "non_executable": {"const": true},
+        "real_money_enabled": {"const": false},
+        "output_namespace": {"const": "prediction_reports"}
+      }
+    },
+    "matches": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "match_id",
+          "title",
+          "status",
+          "kickoff_at",
+          "data_as_of",
+          "top_recommendations",
+          "major_risks",
+          "ensemble",
+          "coverage",
+          "coverage_dimensions",
+          "dynamic_market_inventory",
+          "market_matrix",
+          "integrity"
+        ],
+        "properties": {
+          "top_recommendations": {"type": "array", "maxItems": 3},
+          "market_matrix": {
+            "type": "array",
+            "minItems": 1,
+            "items": {"$ref": "#/$defs/outcome"}
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "outcome": {
+      "type": "object",
+      "required": [
+        "outcome_id",
+        "coverage_key",
+        "availability",
+        "venue",
+        "market_id",
+        "token_id",
+        "market_type",
+        "name_zh",
+        "line",
+        "settlement_range",
+        "real_price",
+        "price_timestamp",
+        "liquidity",
+        "market_probability",
+        "breakeven_probability",
+        "fair_probability",
+        "uncertainty",
+        "edge",
+        "ev",
+        "correlation",
+        "recommendation_level",
+        "manual_actionable",
+        "reason_for_not_buyable",
+        "data_freshness",
+        "provenance",
+        "model_version",
+        "model_registry_status",
+        "calibration_sample_size",
+        "receipt",
+        "manual_stake_reference"
+      ],
+      "properties": {
+        "availability": {"enum": ["supported", "unavailable"]},
+        "recommendation_level": {"enum": ["A", "B", "C", "observe", "unavailable"]},
+        "manual_actionable": {"type": "boolean"},
+        "manual_stake_reference": {
+          "type": "object",
+          "required": ["method", "suggested_amount", "currency", "not_for_executor", "caps_applied"],
+          "properties": {
+            "method": {"const": "quarter_kelly_fraction_reference_only"},
+            "reference_fraction": {"type": "number", "minimum": 0, "maximum": 0.05},
+            "suggested_amount": {"const": 0},
+            "not_for_executor": {"const": true}
+          }
+        }
+      }
+    }
+  }
+}

@@ -99,5 +99,72 @@ abnormal_rules:
 
 ## 与评分的衔接
 
-监控只负责发现“异动”和“方向”，不直接决定买不买。
+监控只负责发现"异动"和"方向"，不直接决定买不买。
 是否买、买多少由 `score_whale_signals.py`（信号评分）+ `generate_trade_plan.py`（仓位）+ `auto_trade_guard.py`（风控）共同决定。
+
+## 顶级持仓者动态发现（替代固定 watchlist）
+
+`templates/whale_watchlist.csv` 是历史固定名单，作为兼容保留。新流程**不再依赖固定名单**，而是按比赛动态发现 + 钱包画像分类：
+
+```
+fetch_polymarket_event.py     # 拿某场赛事全部 markets + conditionId
+  ↓
+fetch_market_holders.py       # /holders?market=<cid>&limit=20，每 outcome 顶级持仓
+  ↓
+profile_wallets.py            # /value /positions 反查，分类 smart/whale/bot/MM/safety
+  ↓
+analyze_match_whales.py       # 加权计算 顺向/对冲/聪明钱 → lean_score
+  ↓
+daily_world_cup_scan.py       # 一天所有场次一次性跑，去重画像缓存
+```
+
+`templates/auto_trade_policy.yaml` 的 `holder_analysis` 节控制阈值：whale_min_usd、bot_market_count、smart_money_min_pnl_usd、profile_cache_hours 等。
+
+钱包画像分类与顺向资金权重（`analyze_event` 使用）：
+
+| 类别 | 含义 | 顺向权重 |
+|---|---:|---:|
+| smart_money | 仓位集中世界杯 + 历史正 PnL + 组合 ≥ $30k | 1.00 |
+| directional_whale | 仓位集中世界杯但 PnL 一般 | 0.80 |
+| unknown | 信息不足 | 0.40 |
+| safety_farmer | 安全单（≥0.95）比例 ≥ 40% | 0.05 |
+| hft_bot | 覆盖 > 80 个不同事件 | 0.10 |
+| market_maker | 同市场 Yes+No 对冲比例 ≥ 30% | 0.05 |
+
+`analyze_match_whales.py --with-profiles`（以及 `daily_world_cup_scan.py --with-profiles`）触发画像反查，并用 `weighted_directional_usd` 替代 `directional_usd` 进入 `lean_score`。lean_score 公式：
+
+- 35% × 加权顺向占比
+- 15% × 聪明钱奖励（smart_money_usd 越多越强）
+- 15% × 流动性
+- 10% × 24h 价格方向一致
+- 10% × 价格性价比（越便宜越高）
+- 10% × 对冲干净度（无对冲钱包给满分）
+- 5% × 机器人占比惩罚（越多 bot 越扣）
+
+画像缓存：`data/whale_profiles/<wallet>.json`，TTL 默认 12 小时，同一天复跑零额外请求。
+
+## 自动场次清单
+
+`daily_world_cup_scan.py --write-matches-csv` 会把当天 Asia/Shanghai 命中的所有主赛事队名写入 `templates/daily_matches.csv`，供 `monitor_daily_whales.py` 高频监控使用。仍允许手填覆盖。
+
+## 消息推送（`notify.py`）
+
+放服务器上时，关键事件推送到手机。`.env` 配置：
+
+- `NOTIFY_CHANNELS`：`feishu` 首选（国内直连）。备用 `telegram`、`serverchan`。
+- `NOTIFY_EVENTS`：`abnormal,plan,confirm,order`（留空=全部）。
+- 各渠道凭据：`FEISHU_WEBHOOK`(+`FEISHU_SECRET`)、`TELEGRAM_BOT_TOKEN`+`TELEGRAM_CHAT_ID`、`SERVERCHAN_KEY`。
+
+推送点：盘口/巨鲸异动（`abnormal`）、交易方案（`plan`）、人工确认下单（`confirm`）、下单结果（`order`）。失败只打 warning，绝不中断主链路。
+
+飞书 interactive 卡片：lean_score 自适应 header 颜色（红/橙/蓝），两列网格字段，纯文本摘要。
+
+## LLM 摘要（与主链路解耦）
+
+`summarize_and_push.py` 是独立脚本，由 `jc-llm-summary.timer` 定时调用：读最新 `daily_<date>.json` → 调白鹿 LLM（`bailu-apex-25b`）→ 推一条 `[赛前简报]` 飞书卡片。约束：
+
+- LLM 只翻译/重排，不改数字、不加买卖建议
+- 失败/慢都不影响主扫描（主扫描早已推完硬数据）
+- `.env` 的 `LLM_ENABLED=false` 可一键关闭
+
+测试：`python3 scripts/notify.py --title 测试 --text hello`

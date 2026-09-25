@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jc-football-ev.local/schemas/prematch_performance_ledger.schema.json",
+  "title": "Prematch Performance Ledger Record",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "record_type",
+    "record_id",
+    "prediction_id",
+    "strategy_instance_id",
+    "artifact_hash",
+    "generated_at",
+    "expires_at",
+    "market_identity",
+    "fair_probability",
+    "uncertainty",
+    "breakeven",
+    "edge",
+    "decision",
+    "real_money",
+    "metrics"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "prematch-performance-ledger/1"
+    },
+    "record_type": {
+      "enum": ["prediction", "settlement"]
+    },
+    "record_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "prediction_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "strategy_instance_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "strategy_id": {
+      "type": ["string", "null"]
+    },
+    "artifact_hash": {
+      "type": "string",
+      "pattern": "^sha256:"
+    },
+    "plan_hash": {
+      "type": ["string", "null"]
+    },
+    "code_version": {
+      "type": ["object", "string", "null"]
+    },
+    "config_version": {
+      "type": ["object", "string", "null"]
+    },
+    "generated_at": {
+      "type": "integer"
+    },
+    "expires_at": {
+      "type": "integer"
+    },
+    "match": {
+      "type": ["string", "null"]
+    },
+    "market_identity": {
+      "type": "object",
+      "required": [
+        "venue",
+        "event_id",
+        "market_id",
+        "token_id",
+        "period",
+        "settlement_scope",
+        "semantic_market_type",
+        "side",
+        "line",
+        "source_timestamp"
+      ],
+      "properties": {
+        "venue": {"type": ["string", "null"]},
+        "event_id": {"type": ["string", "null"]},
+        "market_id": {"type": ["string", "null"]},
+        "token_id": {"type": ["string", "null"]},
+        "period": {"type": ["string", "null"]},
+        "settlement_scope": {"type": ["string", "null"]},
+        "semantic_market_type": {"type": ["string", "null"]},
+        "side": {"type": ["string", "null"]},
+        "line": {"type": ["number", "string", "null"]},
+        "source_timestamp": {"type": ["integer", "string", "null"]}
+      },
+      "additionalProperties": true
+    },
+    "fair_probability": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 1
+    },
+    "risk_adjusted_fair_probability": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 1
+    },
+    "uncertainty": {
+      "type": ["object", "null"]
+    },
+    "entry_price": {
+      "type": ["number", "null"]
+    },
+    "effective_entry_price": {
+      "type": ["number", "null"]
+    },
+    "breakeven": {
+      "type": ["number", "null"]
+    },
+    "edge": {
+      "type": ["number", "null"]
+    },
+    "signal_score": {
+      "type": ["number", "null"]
+    },
+    "grade": {
+      "type": ["string", "null"]
+    },
+    "decision": {
+      "enum": ["recommend", "observe"]
+    },
+    "planned_stake_usdt": {
+      "type": ["number", "null"]
+    },
+    "real_money": {
+      "const": false
+    },
+    "settlement": {
+      "type": ["object", "null"]
+    },
+    "metrics": {
+      "type": "object",
+      "required": ["clv", "paper_pnl_usdt", "actual_pnl_usdt", "brier", "log_loss"],
+      "properties": {
+        "clv": {"type": ["object", "null"]},
+        "paper_pnl_usdt": {"type": ["number", "null"]},
+        "actual_pnl_usdt": {"type": ["number", "null"]},
+        "brier": {"type": ["number", "null"]},
+        "log_loss": {"type": ["number", "null"]}
+      },
+      "additionalProperties": false
+    },
+    "source_receipt": {
+      "type": ["object", "null"]
+    }
+  },
+  "additionalProperties": true
+}

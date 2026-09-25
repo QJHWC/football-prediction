@@ -1,0 +1,170 @@
+# 赛中阶段化阈值。配合 auto_trade_policy.yaml 一起使用：
+#
+# - auto_trade_policy.yaml 负责通用风控（auto_guard / abnormal_rules /
+#   signal_weights / grade_thresholds / holder_analysis）。
+# - live_trade_policy.yaml 只补“赛中阶段化”独有的字段（开场缓冲、恐慌确认、
+#   阶段最大敞口、价格阶梯/追价上限、分批止盈/止损、抄底强队、反向小博上限、
+#   赛中可买盘口顺序）。
+# - 任何字段与 auto_trade_policy.yaml 冲突时，以 auto_trade_policy.yaml 为准
+#   （例如 late_stage_price=0.95 是统一不买线）。
+#
+# 解析器是 skill 内置的简化 YAML 子集（两层嵌套 + 列表 + 标量）；
+# 不要使用锚点 / 多行字符串 / list-of-dict 这类高级结构。
+# 内联注释前必须留 ≥2 个空格，父级键名后不要写内联注释（否则会被当成标量）。
+
+trade_mode_in_play: monitor_only   # monitor_only | paper | confirm | auto_restricted | auto_guarded
+
+# 开场缓冲：与“赛中 10 条固定纪律”第 1 条对应
+opening_window_0_10:
+  buy_blocked: true
+  exception_misprice_pct_60s: 8         # 60 秒内 ≥ 8% 反向错价才允许小仓
+  exception_min_smart_money_wallets: 2  # 同时要求 ≥ 2 个 smart_money 顺向
+  exception_max_usdt: 20                # 即便触发例外，仓位 ≤ 20 U
+
+# 全局开关 / 阶段判定
+kickoff_buffer_min: 10                # 0-10 分钟为缓冲期
+min_minutes_before_settlement_for_new_position: 20  # 距结算 < 20 分钟不开新主仓
+
+# 盘口恐慌确认：触发=比分优先+盘口确认，“没恐慌就撤单”（要足够证据，不做无效买卖）
+panic_confirm:
+  require_goal_event: true             # 比分优先：必须先有进球/红牌等比分事件，才进入恐慌确认
+  window_seconds: 120                  # 比分事件后多少秒内观察盘口反应
+  min_price_move_pct: 6                # 窗口内价格反向变动 ≥6% 才算“真恐慌”可执行
+  min_smart_money_confirm: 2           # 盘口确认：同时要求 ≥2 个 smart_money 顺向（足够证据）
+  min_volume_jump_usd: 50000           # 或窗口内成交量激增 ≥ 此值（与 abnormal_rules.volume_jump_usd_5min 协同）
+  no_panic_cancel: true                # 超时仍无恐慌证据 → 撤掉挂单/不执行（不做无效买卖）
+  cancel_cooldown_seconds: 60          # 撤单后冷却秒数，避免来回挂撤
+
+# 每场每阶段最大累计敞口（USDT，单场预算内分阶段封顶）
+phase_exposure:
+  pregame: 100         # 赛前总仓
+  early_0_25: 30       # 0-25 分钟（含 0-10 缓冲期，基本只观察）
+  mid_25_45: 80        # 25-45 分钟（半场前布局）
+  halftime: 80         # 中场（最大重新定价窗口）
+  second_60: 80        # 下半场 45-75 分钟（含 60-75 淘汰赛关键窗口）
+  late_75: 40          # 75+ 分钟（基本只允许止盈或微仓反向）
+
+# 价格阶梯：在 auto_trade_policy.late_stage_price=0.95 这条全局红线之下，再做赛中分层
+price_ladder:
+  pregame_main_cap: 0.75            # 赛前主仓最高入场价
+  in_play_main_cap: 0.80            # 赛中主仓最高入场价（≤ 0.80 才允许主仓）
+  small_position_cap: 0.90          # 0.80-0.90 只允许小仓
+  no_buy_cap: 0.95                  # 与 auto_trade_policy.late_stage_price 一致
+  in_play_advance_main_cap: 0.62    # team_to_advance / draw / extra_time 主仓入场上限
+
+# 追价上限：≥0.90 不追大仓、≥0.95 不买（与 price_ladder / auto_trade_policy.late_stage_price 协同）
+chase_cap:
+  no_chase_big_position_price: 0.90    # 价格 ≥0.90 不再追大仓，只允许微仓补对冲
+  no_buy_price: 0.95                   # 价格 ≥0.95 任何买入都不追（统一红线）
+  hedge_max_pct_of_position: 30        # 0.90-0.95 区间仅允许对冲单 ≤ 现有持仓 30%
+
+# 60-75 分钟（淘汰赛仍平时的关键窗口）独立阈值
+late_window_60_75:
+  draw_price_main_cap: 0.62
+  draw_price_small_cap: 0.80
+  extra_time_yes_main_cap: 0.62
+  extra_time_yes_small_cap: 0.80
+  penalty_yes_main_cap: 0.62
+  penalty_yes_small_cap: 0.80
+  no_buy_price: 0.95
+  min_minutes_to_settlement: 20
+
+# 每场约束
+max_core_directions_per_match: 3
+max_same_script_exposure_pct: 60     # 同一剧本累计仓位 ≤ 单场预算 60%
+
+# 分批止盈阶梯（已盈利仓位必须分批卖；list-of-dict 解析器不支持，故用扁平多键）
+take_profit_ladder:
+  tp1_mult: 1.4        # 涨到入场价 ×1.4
+  tp1_sell_pct: 30     # 卖出 30%
+  tp2_mult: 1.7        # 涨到入场价 ×1.7
+  tp2_sell_pct: 30     # 再卖 30%
+  tp3_price_gte: 0.90  # 价格 ≥0.90
+  tp3_sell_pct: 100    # 全部卖出，避免临结算滑点
+
+# 止损：每次买入必须有退出条件（价格跌破 avgPrice×Y 或大户反向换边）
+stop_loss:
+  avg_price_mult: 0.70                      # 价格跌破 avgPrice ×0.70 触发（即回撤 30%）
+  drawdown_pct: 30                          # 与 avg_price_mult 等价表述，便于阅读
+  min_confirmations: 2                       # 至少连续 2 轮报价确认，避免短时盘口真空一刀砍掉
+  whale_reverse_exit: true                  # 或大户反向换边即离场
+  hard_stop_minutes_before_settlement: 10   # 距结算 <10 分钟，未盈利无条件清仓
+
+# 抄底强队/平局：落后强队价格跌破阈值 + 剩余时间足够才抄，默认留结算
+reload_favorite:
+  enabled: true                   # 是否启用抄底强队
+  min_pregame_fav: 0.50           # 仅对赛前明显热门(≥此价)抄底；回测教训：荷兰0.41深跌后抄底亏(NO-GO)
+  price_drop_below: 0.45          # 落后强队 moneyline/team_to_advance 价格跌破此值才考虑
+  min_price_floor: 0.20           # 但跌破此地板价(深度落后)不抄，避免接飞刀(荷兰跌到0.095)
+  min_minutes_remaining: 20       # 剩余比赛时间 >20 分钟才抄（留反弹/结算空间）
+  max_usdt: 30                    # 抄底单仓上限
+  require_smart_money_hold: true  # 需 smart_money 仍持有/未反向，才算足够证据
+  keep_for_settlement: true       # 抄底强队/平局仓默认留到结算，不参与分批止盈
+
+# 0-0 未进球前 draw / 1:1 短线专项剧本：
+# 用强队胜率 + 明确进球/奖项动机 + 无进球 theta 判断是否只做进球前短线。
+# 默认 monitor_only；该策略不持有到结算，任意进球即退出/强提醒。
+pre_goal_draw_scoreline_scalp:
+  enabled: true
+  mode: monitor_only
+  require_score_0_0: true
+  max_entry_minute: 25
+  target_horizon_minutes: 8
+  min_favorite_win_prob: 0.58
+  max_favorite_win_prob: 0.82
+  min_scoring_motivation: 0.60
+  max_goal_risk_before_exit: 0.24
+  min_liquidity_usdt: 5000
+  min_target_gain_pct: 0.10
+  target_fair_discount: 0.97
+  hard_take_profit_price: 0.95
+  max_price_draw: 0.42
+  max_price_exact_1_1: 0.18
+  max_usdt: 10
+  exact_score_max_usdt: 5
+  max_slippage_bps: 150
+  auto_candidate_min_score: 0.70
+  entry_price_cap_buffer: 1.03
+
+# 75+ 分钟反向小博（极小娱乐型，不进主仓评估）
+reverse_dabble:
+  enabled: true
+  max_usdt_per_ticket: 5
+  max_tickets_per_match: 1
+  count_in_main_review: false        # 不进入 lean_score 主仓评估
+  refill_risk_pool: false            # 亏损不补回风险池
+
+# 赛中可买盘口的优先级（先宽后窄；exact_score 永远殿后）
+# 注意：解析器只支持“二级键下的列表”，故统一放在 order: 子键下
+# （读取路径 policy['in_play_market_priority']['order']）
+in_play_market_priority:
+  order:
+    - team_to_advance
+    - total
+    - moneyline
+    - spread
+    - extra_time
+    - penalty
+    - first_to_score
+    - exact_score
+
+# 赛中允许 / 禁止的盘口（与 auto_trade_policy.auto_allowed 并存，不替代）
+# 同样放在 markets: 子键下，解析器才能读成列表
+allowed_in_play_markets:
+  markets:
+    - moneyline
+    - team_to_advance
+    - total
+    - spread
+    - extra_time
+    - penalty
+    - first_to_score
+blocked_in_play_markets:
+  markets:
+    - exact_score        # 赛中仅允许微仓补充，不进入主仓
+    - half_time_score
+
+# 报价 / 下单执行约束（不重复 auto_guard.max_slippage_bps）
+execution_constraints:
+  quote_max_age_seconds: 8           # 单次报价超过此值视为过期，必须重新 quote
+  retry_quote_on_expire: true

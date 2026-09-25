@@ -1,0 +1,4 @@
+interface:
+  display_name: "竞彩足球 EV"
+  short_description: "Review original shop tickets, history, probabilities and value"
+  default_prompt: "Use $jc-football-ev and its sporttery_trust_upgrade reference to audit every original poster by printed title, use the current fail-closed local CLI, separate whole-ticket cash metrics and relative ranking from purchase permission, preserve point-in-time evidence and historical forecasts, keep unvalidated models in shadow, and default settlement to preview without ledger writes. Never access credentials or execute trades; zero purchase recommendations is valid."

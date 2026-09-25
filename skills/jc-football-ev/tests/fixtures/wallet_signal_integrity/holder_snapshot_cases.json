@@ -1,0 +1,31 @@
+{
+  "previous": {
+    "tokens": {
+      "token-home": {
+        "status": "complete",
+        "holders": [
+          {"wallet": "0xaaa", "amount": 1000}
+        ]
+      }
+    }
+  },
+  "top_n_changed": {
+    "tokens": {
+      "token-home": {
+        "status": "complete",
+        "holders": [
+          {"wallet": "0xbbb", "amount": 1200}
+        ]
+      }
+    }
+  },
+  "api_missing": {
+    "tokens": {
+      "token-home": {
+        "status": "unavailable",
+        "reason": "fixture timeout",
+        "holders": []
+      }
+    }
+  }
+}

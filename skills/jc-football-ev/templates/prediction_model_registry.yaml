@@ -1,0 +1,93 @@
+{
+  "schema_version": "jc-prediction-model-registry/v1",
+  "generated_policy": {
+    "outer_split": "rolling_origin_by_match_day",
+    "inner_split": "rolling_origin_within_outer_train",
+    "bootstrap": "paired_event_block",
+    "minimum_out_of_time_1x2": 300,
+    "minimum_stable_outer_windows": 3,
+    "minimum_brier_skill_score": 0.02,
+    "minimum_log_loss_improvement": 0.01,
+    "maximum_ece": 0.03,
+    "leakage_rule": "observed_at <= prediction_at < kickoff_at"
+  },
+  "models": [
+    {
+      "model_id": "steodose_composite_1x2",
+      "version": "github-main",
+      "target": "1x2",
+      "required_inputs": ["team_a", "team_b", "source_timestamp"],
+      "lineage": "structural:steodose_composite",
+      "information_family": "structural_ratings",
+      "train_cutoff": null,
+      "calibrator": {"type": "none", "sample_size": 0},
+      "status": "experimental",
+      "champion_metrics": null,
+      "data_coverage": 0.0,
+      "reason": "No local point-in-time out-of-time evaluation ledger is available."
+    },
+    {
+      "model_id": "independent_poisson_global",
+      "version": "1",
+      "target": "score_matrix",
+      "required_inputs": ["home_goals", "away_goals", "kickoff_at"],
+      "lineage": "structural:goal_model",
+      "information_family": "structural_goal_model",
+      "train_cutoff": null,
+      "calibrator": {"type": "none", "sample_size": 0},
+      "status": "experimental",
+      "champion_metrics": null,
+      "data_coverage": 0.0,
+      "hyperparameter_grid": [{}],
+      "reason": "Reproducible baseline; no qualifying local out-of-time sample yet."
+    },
+    {
+      "model_id": "regularized_attack_defense_poisson",
+      "version": "1",
+      "target": "score_matrix",
+      "required_inputs": ["home", "away", "home_goals", "away_goals", "kickoff_at"],
+      "lineage": "structural:goal_model",
+      "information_family": "structural_goal_model",
+      "train_cutoff": null,
+      "calibrator": {"type": "temperature", "sample_size": 0},
+      "status": "experimental",
+      "champion_metrics": null,
+      "data_coverage": 0.0,
+      "hyperparameter_grid": [
+        {"prior_matches": 3.0},
+        {"prior_matches": 5.0},
+        {"prior_matches": 10.0}
+      ],
+      "reason": "Candidate awaiting nested rolling-origin evaluation."
+    },
+    {
+      "model_id": "dixon_coles_low_score",
+      "version": "1",
+      "target": "score_matrix",
+      "required_inputs": ["lambda_home", "lambda_away", "fitted_rho"],
+      "lineage": "structural:goal_model",
+      "information_family": "structural_goal_model",
+      "train_cutoff": null,
+      "calibrator": {"type": "none", "sample_size": 0},
+      "status": "experimental",
+      "champion_metrics": null,
+      "data_coverage": 0.0,
+      "hyperparameter_grid": [],
+      "reason": "rho must be fitted inside each training window; fixed rho is prohibited."
+    },
+    {
+      "model_id": "market_no_vig_consensus",
+      "version": "1",
+      "target": "1x2",
+      "required_inputs": ["venue_quotes", "source_timestamp"],
+      "lineage": "market:consensus",
+      "information_family": "market_consensus",
+      "train_cutoff": null,
+      "calibrator": {"type": "none", "sample_size": 0},
+      "status": "benchmark",
+      "champion_metrics": null,
+      "data_coverage": 0.0,
+      "reason": "Evaluation benchmark only; target venue is always left out."
+    }
+  ]
+}

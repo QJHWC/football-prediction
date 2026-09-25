@@ -1,0 +1,19 @@
+{
+  "schema_version": "sporttery-shop-plan/v1",
+  "business_date": "2026-09-07",
+  "provider": "SYNTHETIC_EXAMPLE_NOT_A_RECOMMENDATION",
+  "example_only": true,
+  "budget_yuan": 200,
+  "tickets": [
+    {
+      "id": "example_2x1",
+      "pass_type": "2x1",
+      "multiplier": 5,
+      "shop_cost_yuan": 10,
+      "legs": [
+        {"match_id": "周一001", "home": "主队A", "away": "客队A", "selections": [{"play": "SPF", "outcome": "主胜", "quoted_sp": 2.0}]},
+        {"match_id": "周一002", "home": "主队B", "away": "客队B", "selections": [{"play": "RQSPF", "handicap": -1, "outcome": "让平", "quoted_sp": 3.4}]}
+      ]
+    }
+  ]
+}

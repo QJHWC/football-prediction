@@ -1,0 +1,49 @@
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+secrets.json
+.secrets/
+secrets/
+
+# Python caches
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Generated runtime data. Only explicit, redacted fixtures/examples are trackable.
+data/**
+!data/
+!data/**/
+!data/**/.gitkeep
+!data/README.md
+!data/fixtures/**
+!data/examples/**
+
+# Explicit high-risk runtime paths (document intent even though data/** is ignored)
+data/order_logs/
+data/runtime/
+data/wallet_cache*/
+data/whale_profiles/
+data/whale_winrate/
+data/inplay_intents/
+data/inplay_events/
+data/inplay_state/
+data/cloud_sell_plans/active_sell_plan.json
+data/cloud_sell_plans/quarantine/
+
+# Generated live/temporary reports; root audit and incident Markdown remains trackable.
+reports/live_monitor/
+reports/trade_plans/
+reports/scoreline_plans/
+reports/post_trade_reviews/
+reports/runtime_inventory/
+reports/tmp/
+!reports/**/.gitkeep

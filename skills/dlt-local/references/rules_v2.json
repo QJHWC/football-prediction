@@ -1,0 +1,31 @@
+{
+  "version": "dlt-26014-hit-conditions-v1",
+  "effective_from_issue": "26014",
+  "scope": "basic ticket hit conditions only; no monetary settlement",
+  "front": {"population": 35, "draw": 5, "ticket": 5},
+  "back": {"population": 12, "draw": 2, "ticket": 2},
+  "space": 21425712,
+  "winning_tiers": {
+    "1": [[5, 2]],
+    "2": [[5, 1]],
+    "3": [[5, 0], [4, 2]],
+    "4": [[4, 1]],
+    "5": [[4, 0], [3, 2]],
+    "6": [[3, 1], [2, 2]],
+    "7": [[3, 0], [2, 1], [1, 2], [0, 2]]
+  },
+  "any_prize": "h>=3 or b==2 or (h>=2 and b>=1)",
+  "high_hit_research": "h>=3 and b>=1",
+  "sources": ["https://m.lottery.gov.cn/ksjz/m/yxgz_dlt/", "https://m.lottery.gov.cn/mltsz/jsq/index.html"],
+  "source_evidence_registry": "papers_v2.json",
+  "evidence": {
+    "source": "official",
+    "url": "https://m.lottery.gov.cn/ksjz/m/yxgz_dlt/",
+    "sha256": "e43d746a7b549c8404b87dc2851fa600cea85c4bfabbdf6ca26c7cea0b09378e",
+    "fetched_at": "2026-09-11T09:40:52.051518+00:00",
+    "source_published_at": null,
+    "verification": "Raw GET captured and conditions manually checked; see independent evidence receipt",
+    "raw_artifact": "reports/local_dlt/v2_paper_evidence_20260911T093927Z/sources/official_rules/body.html"
+  },
+  "historical_unverified_rule_scope": "hit_counts_only"
+}

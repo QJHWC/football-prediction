@@ -1,0 +1,77 @@
+{
+  "wallet": "0x3333333333333333333333333333333333333333",
+  "rows": [
+    {
+      "asset": "soccer-event-1-home",
+      "eventId": "soccer-event-1",
+      "eventSlug": "fifwc-france-sweden",
+      "conditionId": "condition-home",
+      "outcome": "Yes",
+      "avgPrice": 0.4,
+      "totalBought": 100,
+      "curPrice": 1
+    },
+    {
+      "asset": "soccer-event-1-draw",
+      "eventId": "soccer-event-1",
+      "eventSlug": "fifwc-france-sweden",
+      "conditionId": "condition-draw",
+      "outcome": "Yes",
+      "avgPrice": 0.2,
+      "totalBought": 50,
+      "curPrice": 0
+    },
+    {
+      "asset": "soccer-event-1-home",
+      "eventId": "soccer-event-1",
+      "eventSlug": "fifwc-france-sweden",
+      "conditionId": "condition-home",
+      "outcome": "Yes",
+      "avgPrice": 0.4,
+      "totalBought": 100,
+      "curPrice": 1
+    },
+    {
+      "asset": "soccer-event-2-away",
+      "eventId": "soccer-event-2",
+      "eventSlug": "uefa-france-germany",
+      "conditionId": "condition-away",
+      "outcome": "Yes",
+      "avgPrice": 0.7,
+      "totalBought": 100,
+      "curPrice": 0
+    },
+    {
+      "asset": "basketball-event",
+      "eventId": "basketball-event",
+      "eventSlug": "nba-finals-game-1",
+      "sport": "basketball",
+      "conditionId": "nba-condition",
+      "outcome": "Yes",
+      "avgPrice": 0.5,
+      "totalBought": 100,
+      "curPrice": 1
+    },
+    {
+      "asset": "soccer-unsettled",
+      "eventId": "soccer-event-3",
+      "eventSlug": "fifwc-brazil-norway",
+      "conditionId": "condition-unsettled",
+      "outcome": "Yes",
+      "avgPrice": 0.5,
+      "totalBought": 100,
+      "curPrice": 0.5
+    }
+  ],
+  "expected": {
+    "soccer_settled_event_count": 2,
+    "soccer_win_event_count": 1,
+    "soccer_loss_event_count": 1,
+    "duplicate_rows_removed": 1,
+    "soccer_cost_usd": 120,
+    "soccer_payout_usd": 100,
+    "soccer_pnl_usd": -20,
+    "soccer_roi": -0.1667,
+    "soccer_entry_price_weighted": 0.48
+  }
+}

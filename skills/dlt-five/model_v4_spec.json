@@ -1,0 +1,39 @@
+{
+  "schema_version": "dlt-five-v4-trained-v1",
+  "method_id": "paper_inspired_v4",
+  "status": "TRAINED_RETROSPECTIVE_NO_ADVANTAGE",
+  "config": {
+    "MAX_STEPS": 10,
+    "history_window": 100,
+    "train_range": ["26004", "26103"],
+    "samples": 99,
+    "seed": 20260911,
+    "rng": "Python random.Random(20260911) for decode; init seed 0 W~U(-0.01,0.01)",
+    "model": "7-head softmax logistic regression, front35x5/pos + back12x2/pos, L2=0.01, full-batch GD lr=0.1 x10 epochs, loss 22.75->18.92",
+    "artifacts": "reports/local_dlt/skill5_v4/model_spec.json + tickets.json"
+  },
+  "features": [
+    "front_last_seen_gap_35",
+    "front_freq_last100_35",
+    "back_last_seen_gap_12",
+    "back_freq_last100_12",
+    "draw_weekday_onehot_7",
+    "issue_gap_days_1"
+  ],
+  "decoding": {
+    "front": "每步输出35维概率，取合法未选最大5个，去重补足；非法注（重复/越界）丢弃重采样",
+    "back": "输出12维概率，取合法未选最大2个，去重补足",
+    "max_steps": 10,
+    "legal_ranges": {
+      "front": [1, 35],
+      "back": [1, 12]
+    }
+  },
+  "training_owner": "已训练（reports/local_dlt/skill5_v4/），本文件为冻结摘要",
+  "limitations": [
+    "retrospective_only: 回顾性训练，未见期0，未证明预测能力",
+    "no_ev_no_prize_no_purchase: 不输出EV/奖金，不自动购买",
+    "no_third_party_code: 未复制第三方实现，高楷程复现仍按PAPER_SPEC_INCOMPLETE",
+    "v4_is_inspired_not_reproduction: 启发模型非论文复现，需走prove_v3前瞻才算证据"
+  ]
+}

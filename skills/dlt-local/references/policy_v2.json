@@ -1,0 +1,16 @@
+{
+  "version": "dlt-research-policy-v2.0",
+  "default_count": 5,
+  "history_window": 100,
+  "history_weights": "count+1",
+  "methods": ["uniform", "history_weighted", "any_prize_coverage", "high_hit_proven", "paper_shadow"],
+  "exact_max_tickets": 5,
+  "search": {"starts": 8, "total_evaluation_budget": 128, "accept": "strict_improvement", "global_optimum_claim": false},
+  "audit": {"replicates": 999, "multiplicity": "Holm", "null": "whole_draw_without_replacement"},
+  "evaluation": {"seeds": 100, "block_lengths": [100, 50, 200], "bootstrap_replicates": 999, "inference_unit": "draw", "already_seen_history": true},
+  "purchase": false,
+  "automatic_promotion": false,
+  "payouts": false,
+  "timezone_storage": "UTC",
+  "timezone_display": "Asia/Shanghai"
+}

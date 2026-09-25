@@ -3,6 +3,8 @@ wallet,label,type,priority,is_bot,is_market_maker,is_followable,weight,notes
 0x224a89dbe0db0d6124b335edabd15b3f877da3d5,wr0ngw4yb3tt0r,directional_whale,A-,false,false,true,0.85,40-70c 中赔率方向盘；注意可能有对冲
 0xf0318c32136c2db7fec88b84869aee6a1106c80c,BreakTheBank,directional_whale,B+,false,false,true,0.70,当前比赛大额仓位和部分 futures；看方向变化
 0x2c335066fe58fe9237c3d3dc7b275c2a034a0563,0x2c335,directional_whale,A,false,false,false,0.60,提前布局 World Cup Winner futures；只看长期方向
+0x83255595ba1fadd2e734cb30a0fb8110301a19cc,mind.the.gap,directional_whale,A-,false,false,true,0.92,Polymarket @mind.the.gap；账户约23万U，世界杯已结算195笔，胜率下界约0.859，当前偏 Brazil 晋级/Brazil 不败/半场 Norway No
 0x0346afae2603313d2bbee96b628536c8cbe352a5,GoalLineGhost,hft_bot,A-,true,false,false,0.35,高频资金流；只看方向不跟单
 0x204f72f35326db932158cba6adff0b9a1da95e14,swisstony,market_maker,A,false,true,false,0.30,成交量高且 exact score No 安全单明显；只看流动性变化
+0x25d3d4e435ac54775b873708c25705321c31efe2,0x25d3,directional_whale,B,false,false,false,0.55,当前 Brazil vs. Norway O/U 2.5 Under 超大仓；账户约100.7万U，但世界杯已结算样本仅4笔，先监控不跟单
 0x53515c8447275edfac486e6d70a6e3bf49c19b3c,Gambleguy123,safety,C,false,false,false,0.10,小样本/安全单方向账户；只观察默认剔除

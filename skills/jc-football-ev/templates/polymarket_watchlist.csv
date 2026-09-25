@@ -1,0 +1,16 @@
+wallet,label,role,priority,bot_score,follow_policy,notes
+0x076daa87c4fe1a85402a9b6b8e0a866224388d4c,0x076,current_handicap,A-,86,strong_observe,当前比赛 spread/total/moneyline 中赔率资金流；可参考方向但不复制金额
+0x224a89dbe0db0d6124b335edabd15b3f877da3d5,wr0ngw4yb3tt0r,current_handicap,A-,74,observe,40-70c 中赔率方向盘；注意可能有对冲
+0xf0318c32136c2db7fec88b84869aee6a1106c80c,BreakTheBank,current_flow,B+,70,observe,当前比赛大额仓位和部分 futures；看方向变化
+0x2c335066fe58fe9237c3d3dc7b275c2a034a0563,0x2c335,futures,A,88,futures_only,提前布局 World Cup Winner futures；只看长期方向
+0xa7b7505abe2fdcc497c00074534f7fbd7e07962e,gud.hl,futures,B,70,futures_only,Argentina futures 强观点；样本集中
+0x37ee3bceb4fbf028fb90d1463a4a5354da02f86f,0x37ee,futures,B,85,futures_only,England/Argentina 等 futures 提前布局
+0x2663daca3cecf3767ca1c3b126002a8578a8ed1f,Q96s3kwozynxpau,futures,B,62,futures_only,组合型 futures；有成功也有错误仓位
+0xb687f00464e33934f5d591f224e71c3559ecaee5,alwayslatetotheparty,futures,B,66,futures_only,冠军 futures 和金靴方向；只看主题
+0x83255595ba1fadd2e734cb30a0fb8110301a19cc,mind.the.gap,current_main,A-,28,strong_observe,Polymarket @mind.the.gap；当前偏 Brazil 晋级/Brazil 不败/半场 Norway No，世界杯样本195笔胜率下界高，需重点监控但不复制金额
+0x0346afae2603313d2bbee96b628536c8cbe352a5,GoalLineGhost,market_maker,A-,88,flow_only,高频资金流；周榜亏损时不跟单
+0x204f72f35326db932158cba6adff0b9a1da95e14,swisstony,market_maker,A,92,flow_only,成交量高且 exact score No 安全单明显；只看流动性
+0x25d3d4e435ac54775b873708c25705321c31efe2,0x25d3,current_totals,B,42,watch_only,当前 Brazil vs. Norway O/U 2.5 Under 超大仓；组合约100.7万U，但世界杯已结算仅4笔，先监控不跟单
+0x53515c8447275edfac486e6d70a6e3bf49c19b3c,Gambleguy123,small_sample,C,25,watch_only,小样本方向账户；只观察
+0x9f2fe025f84839ca81dd8e0338892605702d2ca8,surfandturf,small_sample,C,65,watch_only,样本少且利润低；只观察
+0x72254fe1a79fc8fd37de0168be735e6af4bd659a,1two1two,history_only,C,30,watch_only,历史大胜账户；当前无仓位时不参考
