@@ -1,6 +1,6 @@
 # 本地彩票研究（体彩店方案审核 + 大乐透多方案对照）
 
-[![LINUX DO](https://img.shields.io/badge/LINUX-DO-F6B003?style=for-the-badge&logo=linux&logoColor=white)](https://linux.do)
+[![LINUX DO](https://img.shields.io/badge/LINUX-DO-F6B003?style=for-the-badge&logo=linux&logoColor=white)](https://linux.do) [![Python 3.10+](https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 
 本地优先的研究型项目：**赛前审核体彩店方案** + **大乐透多方案数学对照**。不承诺稳定盈利，不做自动购彩、不执行交易。
 
