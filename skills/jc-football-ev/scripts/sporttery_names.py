@@ -9,6 +9,9 @@ SERIES_TITLES = {
     "combo_2": "2.0",
     "combo_3": "3.0",
     "three_four": "高进球",
+    # The sixth fixed strategy. Without it 半全场 is not a canonical identity, so
+    # the same ticket could be re-titled freely between uploads.
+    "htft": "半全场",
 }
 
 

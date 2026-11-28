@@ -233,3 +233,79 @@ def without_source_group(model, removed_group):
     if not by_group:
         raise ValueError('NO_SOURCE_AFTER_REMOVAL')
     return _mixture([(1 / len(by_group) / len(group), value) for group in by_group.values() for value in group])
+
+
+def dixon_coles_tau(home_goals, away_goals, lambda_home, lambda_away, rho):
+    """Dixon-Coles low-score correction factor tau (Dixon & Coles, 1997)."""
+    if home_goals == 0 and away_goals == 0:
+        return 1.0 - rho
+    if home_goals == 0 and away_goals == 1:
+        return 1.0 + rho / lambda_away
+    if home_goals == 1 and away_goals == 0:
+        return 1.0 + rho / lambda_home
+    if home_goals == 1 and away_goals == 1:
+        return 1.0 - rho / (lambda_home * lambda_away)
+    return 1.0
+
+
+def dixon_coles_distribution(lambda_home, lambda_away, rho=0.0, max_goals=12):
+    """Score matrix under Dixon-Coles (low-score correlation). rho=0 reduces to Poisson."""
+    lambda_home = local.number(lambda_home, "lambda_home", .02, 6)
+    lambda_away = local.number(lambda_away, "lambda_away", .02, 6)
+    rho = local.number(rho, "rho", -0.99, 0.99)
+    home = [math.exp(-lambda_home) * lambda_home ** h / math.factorial(h) for h in range(max_goals + 1)]
+    away = [math.exp(-lambda_away) * lambda_away ** a / math.factorial(a) for a in range(max_goals + 1)]
+    matrix = [[home[h] * away[a] * dixon_coles_tau(h, a, lambda_home, lambda_away, rho)
+               for a in range(max_goals + 1)] for h in range(max_goals + 1)]
+    mass = math.fsum(math.fsum(row) for row in matrix)
+    matrix = [[p / mass for p in row] for row in matrix]
+    return {"matrix": matrix, "lambda_home": lambda_home, "lambda_away": lambda_away,
+            "rho": rho, "max_goals": max_goals, "version": "dixon-coles/v1-shadow"}
+
+
+def fit_dixon_coles_rho(outcomes, lambda_home, lambda_away, tol=1e-8, max_iter=200):
+    """Maximum-likelihood estimate of rho from a list of (home_goals, away_goals).
+
+    Returns (rho, converged). rho is bounded to (-0.99, 0.99). If the data are
+    insufficient or the optimum is at the boundary, converged=False.
+    """
+    lambda_home = local.number(lambda_home, "lambda_home", .02, 6)
+    lambda_away = local.number(lambda_away, "lambda_away", .02, 6)
+    if not outcomes or len(outcomes) < 5:
+        return 0.0, False
+    # Grid + local refinement.
+    best_rho, best_ll = 0.0, None
+    for i in range(-99, 100):
+        rho = i / 100.0
+        ll = 0.0
+        ok = True
+        for h, a in outcomes:
+            tau = dixon_coles_tau(h, a, lambda_home, lambda_away, rho)
+            if tau <= 0:
+                ok = False
+                break
+            ll += math.log(tau) + h * math.log(lambda_home) + a * math.log(lambda_away) - lambda_home - lambda_away - math.lgamma(h + 1) - math.lgamma(a + 1)
+        if ok and (best_ll is None or ll > best_ll):
+            best_ll, best_rho = ll, rho
+    # Local ternary refinement.
+    lo, hi = max(-0.99, best_rho - 0.02), min(0.99, best_rho + 0.02)
+    for _ in range(max_iter):
+        m1 = lo + (hi - lo) / 3
+        m2 = hi - (hi - lo) / 3
+        def ll_at(rho):
+            s = 0.0
+            for h, a in outcomes:
+                tau = dixon_coles_tau(h, a, lambda_home, lambda_away, rho)
+                if tau <= 0:
+                    return float("-inf")
+                s += math.log(tau)
+            return s
+        if ll_at(m1) < ll_at(m2):
+            lo = m1
+        else:
+            hi = m2
+        if hi - lo < tol:
+            break
+    rho = 0.5 * (lo + hi)
+    converged = abs(rho) < 0.98
+    return rho, converged

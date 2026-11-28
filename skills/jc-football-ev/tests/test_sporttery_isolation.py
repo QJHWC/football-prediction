@@ -19,7 +19,9 @@ MODULES = {'sporttery_local', 'sporttery_mentor', 'sporttery_settlement', 'sport
            'sporttery_portfolio', 'sporttery_trust', 'sporttery_research', 'sporttery_validation',
            'sporttery_team_model', 'fetch_sporttery_odds', 'football_models',
            'sporttery_htft', 'sporttery_htft_review', 'sporttery_htft_data',
-           'sporttery_htft_io', 'sporttery_htft_replay', 'sporttery_free_odds'}
+           'sporttery_htft_io', 'sporttery_htft_replay', 'sporttery_free_odds',
+           'sporttery_ranking', 'sporttery_amounts', 'sporttery_history_audit',
+           'sporttery_match_context', 'sporttery_poster_history'}
 
 
 class IsolationTests(unittest.TestCase):

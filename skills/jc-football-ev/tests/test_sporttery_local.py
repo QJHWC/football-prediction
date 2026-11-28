@@ -897,5 +897,53 @@ class TransportAndCliTests(OfflineCase):
             self.assertFalse((root / "output").exists())
 
 
+class TicketMoneyInvariantTests(OfflineCase):
+    """The two money identities that a 2026-11-27 report got wrong."""
+
+    def tickets(self):
+        self.prepare_matches(3)
+        return [ticket(),
+                ticket(multiplier=2, shop_cost_yuan=4),
+                ticket("2x1", [leg(1), leg(2)], multiplier=5),
+                ticket("3x4", [leg(1), leg(2), leg(3)], multiplier=2),
+                ticket(legs=[leg(1, [selection(), selection(outcome=DRAW)])])]
+
+    def test_expected_gross_equals_stake_times_one_plus_ev_for_every_ticket(self):
+        for value in self.tickets():
+            out = self.first_ticket(value)
+            with self.subTest(ticket=value["id"], pass_type=value["pass_type"]):
+                self.assertIsNotNone(out["expected_gross_yuan"], out)
+                self.assertAlmostEqual(out["expected_gross_yuan"],
+                                       out["cost_yuan"] * (1 + out["ev"]), places=9)
+                self.assertAlmostEqual(out["expected_net_yuan"],
+                                       out["expected_gross_yuan"] - out["cost_yuan"], places=9)
+
+    def test_expected_gross_is_never_negative_even_when_net_is(self):
+        for value in self.tickets():
+            out = self.first_ticket(value)
+            with self.subTest(ticket=value["id"]):
+                self.assertGreaterEqual(out["expected_gross_yuan"], 0)
+                if out["expected_net_yuan"] < 0:
+                    self.assertGreater(out["expected_gross_yuan"], 0,
+                                       "负净收益不得写成负的期望总返奖")
+
+    def test_component_stakes_sum_to_the_ticket_cost(self):
+        for value in self.tickets():
+            out = self.first_ticket(value)
+            with self.subTest(ticket=value["id"], pass_type=value["pass_type"]):
+                self.assertEqual(len(out["components"]), out["base_bets"])
+                self.assertEqual(2 * out["multiplier"] * out["base_bets"], out["cost_yuan"])
+                self.assertEqual(sum(c["gross_if_wins_yuan"] for c in out["components"]) >= 0, True)
+                self.assertAlmostEqual(sum(c["expected_gross_yuan"] for c in out["components"]),
+                                       out["expected_gross_yuan"], places=9)
+
+    def test_each_base_bet_carries_the_same_unit_stake(self):
+        self.prepare_matches(3)
+        out = self.first_ticket(ticket("3x4", [leg(1), leg(2), leg(3)], multiplier=3))
+        self.assertEqual(out["base_bets"], 4)
+        self.assertEqual(out["cost_yuan"], 24)
+        self.assertEqual(out["cost_yuan"] / out["base_bets"], 6)  # 2元 x 3倍
+
+
 if __name__ == "__main__":
     unittest.main()

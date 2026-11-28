@@ -14,6 +14,7 @@ from pathlib import Path
 
 import sporttery_local as local
 from sporttery_names import display_order, series_identity
+import sporttery_ranking as ranking
 
 
 def history_summary(ledger, business_date):
@@ -198,22 +199,21 @@ def source_scenarios(ticket, evidence, matches, now):
 
 
 def relative_shortlist(rows):
-    eligible = [r for r in rows if r.get("metrics") and not r.get("unavailable")]
-    if not eligible:
-        return []
-    # Two disclosed objectives, not a retrospectively fitted composite score.
-    safety = max(eligible, key=lambda r: (r["source_floor_hit"],
-                 r["history"].get("wilson_low", -1), r["ticket_id"]))
-    picks = [{"ticket_id": safety["ticket_id"], "role": "命中优先的相对候选",
-              "interpretation_pending": safety["interpretation_pending"],
-              "buy_qualified": safety["buy_qualified"]}]
-    remaining = [r for r in eligible if r is not safety]
-    if remaining:
-        value = max(remaining, key=lambda r: (r["source_floor_ev"],
-                    r["history"].get("wilson_low", -1), r["ticket_id"]))
-        picks.append({"ticket_id": value["ticket_id"], "role": "价格优先的相对候选",
-                      "interpretation_pending": value["interpretation_pending"],
-                      "buy_qualified": value["buy_qualified"]})
+    """First two qualified rows under the one frozen five-stage order.
+
+    资格审核 → 压力EV → 中心EV → 数据质量 → 共同风险, imported from
+    sporttery_ranking so this file cannot drift from the trust review. The old
+    split into a "命中优先" and a "价格优先" objective is gone: two objectives
+    meant two different orders, and the user fixed one.
+    """
+    qualified, _ = ranking.ordered(rows)
+    picks = []
+    for index, row in enumerate(qualified[:2]):
+        picks.append({"ticket_id": row["ticket_id"],
+                      "role": "排序第一的相对候选" if index == 0 else "排序第二的相对候选",
+                      "interpretation_pending": row.get("interpretation_pending"),
+                      "buy_qualified": row.get("buy_qualified"),
+                      "stages": ranking.explain(row)})
     by_id = {row["ticket_id"]: row for row in rows}
     for pick in picks:
         row = by_id[pick["ticket_id"]]

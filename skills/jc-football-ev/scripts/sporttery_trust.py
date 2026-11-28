@@ -10,12 +10,14 @@ from pathlib import Path
 import sporttery_local as local
 import sporttery_evidence as provenance
 from sporttery_names import display_order, series_identity
+import sporttery_ranking as ranking
 from sporttery_payoffs import prepare_ticket
 from sporttery_portfolio import evaluate_portfolio, stress_ticket
 from sporttery_probability import audit_market_rows, build_match_model, without_source_group
 from sporttery_validation import ranking_stability
 from sporttery_htft import POLICY as HTFT_POLICY
 from sporttery_htft_review import build_calculations
+import sporttery_amounts as amounts
 
 VERSION = 'sporttery-trust-review/v2-shadow'
 MESSAGES = {
@@ -102,25 +104,37 @@ def ticket_data_codes(original, checked, note, raw_matches, snapshot, evidence, 
 
 
 def select_relative(rows):
-    candidates = [r for r in rows if r.get('comparable') and r.get('metrics') and r.get('stress')]
-    if not candidates:
-        return []
-    first = min(candidates, key=lambda r: (-r['stress']['worst_hit_probability'],
-                                         -r['stress']['worst_ev'], r['ticket_id']))
-    picks = [dict(ticket_id=first['ticket_id'], label=first['label'], role='命中优先的相对比较')]
-    rest = [r for r in candidates if r['ticket_id'] != first['ticket_id']]
-    if rest:
-        second = min(rest, key=lambda r: (-r['stress']['worst_ev'], r['ticket_id']))
-        picks.append(dict(ticket_id=second['ticket_id'], label=second['label'], role='价格优先的相对比较'))
+    """First two *qualified* rows under the frozen five-stage order.
+
+    The order is 资格审核 → 压力EV → 中心EV → 数据质量 → 共同风险, defined once in
+    sporttery_ranking. A row that fails the qualification gate is never returned
+    here: it belongs in the diagnostic list, where its position grants nothing.
+    """
+    qualified, _ = ranking.ordered(rows)
+    picks = []
+    for index, row in enumerate(qualified[:2]):
+        picks.append(dict(ticket_id=row['ticket_id'], label=row['label'],
+                          role='排序第一的相对比较' if index == 0 else '排序第二的相对比较',
+                          stages=ranking.explain(row)))
     return picks
 
 
-def build_audit(plan, snapshot, evidence, now, annotations=None, review=None, artifacts=()):
+def _history_summary(history):
+    """Accept a precomputed summary or raw ledger; never invent one."""
+    if history is None:
+        return None
+    if not isinstance(history, dict) or not isinstance(history.get('by_series'), dict):
+        raise ValueError('history must be a sporttery_poster_history summary')
+    return history
+
+
+def build_audit(plan, snapshot, evidence, now, annotations=None, review=None, artifacts=(), history=None):
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError('DECISION_TIMEZONE_REQUIRED')
     evidence = evidence or dict(business_date=plan['business_date'], matches=[])
     review = review or local.build_review(plan, snapshot, evidence, now)
     raw = local.snapshot_matches(snapshot)
+    history = _history_summary(history)
     notes = {n['ticket_id']: n for n in (annotations or {}).get('tickets', [])}
     if annotations is not None and (annotations.get('business_date') != plan['business_date'] or
             len(notes) != len(annotations.get('tickets', [])) or set(notes) != {t['id'] for t in plan['tickets']}):
@@ -152,7 +166,12 @@ def build_audit(plan, snapshot, evidence, now, annotations=None, review=None, ar
                         'sporttery_payoffs.py', 'sporttery_evidence.py', 'football_models.py',
                         'fetch_sporttery_odds.py', 'sporttery_validation.py',
                         'sporttery_htft.py', 'sporttery_htft_review.py', 'sporttery_htft_data.py',
-                        'sporttery_htft_io.py', 'sporttery_htft_replay.py', 'sporttery_free_odds.py']
+                        'sporttery_htft_io.py', 'sporttery_htft_replay.py', 'sporttery_free_odds.py',
+                        # Ordering, money scenarios, ledger audit, injuries/lineups and the
+                        # poster ledger all feed a decision, so freeze their bytes too.
+                        'sporttery_ranking.py', 'sporttery_amounts.py',
+                        'sporttery_history_audit.py', 'sporttery_match_context.py',
+                        'sporttery_poster_history.py']
         code = {name: hashlib.sha256(Path(__file__).with_name(name).read_bytes()).hexdigest()
                 for name in source_files}
         manifest = provenance.build_manifest(
@@ -161,7 +180,8 @@ def build_audit(plan, snapshot, evidence, now, annotations=None, review=None, ar
             artifacts=artifacts,
             versions=dict(code=code, model=VERSION, rules='sporttery-normal/v1',
                           config={'stress_fraction': .1, 'max_joint_states': 100000,
-                                  'ranking_version': 'worst-hit-then-ev/v2', 'purchase': 'shadow_locked',
+                                  'ranking_version': 'qualification-stress-central-quality-shared/v3',
+                                  'purchase': 'shadow_locked',
                                   'htft_reference': HTFT_POLICY, 'htft_options': evidence.get('htft_options', {})}),
             inputs=dict(plan=plan, snapshot=snapshot, evidence=evidence, annotations=annotations))
     except (ValueError, TypeError, KeyError) as exc:
@@ -205,6 +225,11 @@ def build_audit(plan, snapshot, evidence, now, annotations=None, review=None, ar
                    unit_cost_yuan=checked.get('cost_yuan'), components=checked['components'],
                    selections=copy.deepcopy(checked['selections']), rule_status='unverified',
                    interpretation_pending=note.get('semantics_confirmed') is not True,
+                   # Poster amounts are the shop's real yuan, kept apart from the
+                   # 2元 unit scenario so neither is mistaken for the other.
+                   poster_stake_yuan=note.get('poster_stake_yuan'),
+                   poster_gross_yuan=note.get('poster_gross_yuan'),
+                   poster_note=note.get('poster_note'),
                    purchase_eligible=False, comparable=False)
         try:
             prepared = prepare_ticket(checked)
@@ -304,8 +329,16 @@ def build_audit(plan, snapshot, evidence, now, annotations=None, review=None, ar
     stability = ranking_stability(rankings, reference='central')
     return dict(schema_version=VERSION, business_date=plan['business_date'], generated_at=now.isoformat(),
                 snapshot_at=snapshot['fetched_at'], rows=rows, matches=models,
+                match_contexts={mid: (refs.get(mid) or {}).get('context') or {} for mid in used},
+                # A series whose sale closed before the snapshot exists as a
+                # ledger row, but it must never receive an EV or a ranking slot.
+                closed_today=[dict(row) for row in (annotations or {}).get('closed_today') or []
+                              if isinstance(row, dict)],
+                series_status=dict((annotations or {}).get('series_status') or {}),
+                history=history,
                 legacy_probability_audit=audits, purchase_recommendations=[],
                 relative_shortlist=select_relative(rows), portfolio=portfolio,
+                ranking=ranking.ranking_document(rows),
                 ranking_stability=stability, source_removal_failures=failed_removals,
                 portfolio_error=portfolio_error,
                 input_hashes={k: local.digest(v) for k, v in dict(plan=plan, snapshot=snapshot, evidence=evidence,
@@ -432,33 +465,265 @@ def apply_review_gates(review, audit):
     return upgraded
 
 
+def _history_lines(audit):
+    """第三部分：历史表现，只描述过去，不进入任何概率或 EV."""
+    summary = audit.get('history')
+    if not summary:
+        return ['', '# 第三部分 · 历史表现（USER_CONFIRMED_POSTER，只描述过去）', '',
+                '本次未提供历史台账，**不印任何历史命中率或 ROI**：'
+                '没有 `--history` 输入时不得凭印象补数字，也不得用上一份报告的数字顶替。']
+    from sporttery_names import SERIES_TITLES
+    counts = summary.get('counts') or {}
+    lines = ['', '# 第三部分 · 历史表现（USER_CONFIRMED_POSTER，只描述过去）', '',
+             f"样本：{counts.get('total', 0)} 条 → 已结算 {counts.get('settled', 0)}"
+             f"（命中 {counts.get('hit', 0)} / 未中 {counts.get('miss', 0)}）、"
+             f"待结算 {counts.get('pending', 0)}、不可辨读 {counts.get('unverified', 0)}；"
+             f"数据性质 `{summary.get('trust')}`。", '',
+             '| 策略 | 历史命中率 | 历史ROI | 最近10期 | 当前轮空 | 最大轮空 | 最大回撤 | 样本 | 样本状态 |',
+             '|---|---:|---:|---:|---:|---:|---:|---:|---|']
+    series = summary.get('by_series') or {}
+    seen = [r.get('series_title') for r in audit['rows']]
+    seen += [c.get('series_title') for c in audit.get('closed_today') or []]
+    # The six fixed strategies always print in one order, whether or not they
+    # traded today; an unknown title still prints at the end rather than vanish.
+    ordered = [t for t in SERIES_TITLES.values() if t in seen or t in series]
+    ordered += [t for t in dict.fromkeys(t for t in seen if t) if t not in ordered]
+    for name in ordered:
+        bucket = series.get(name)
+        if not bucket:
+            lines.append(f"| {name} | 未计算 | 未计算 | 未计算 | 未计算 | 未计算 | 未计算 | 0 | INSUFFICIENT |")
+            continue
+        a = bucket.get('analytics') or {}
+        rate = '未计算' if a.get('hit_rate') is None else f"{a['hit_rate']:.2%}"
+        roi = '未计算' if a.get('roi') is None else f"{a['roi']:+.2%}"
+        recent = (a.get('recent') or {}).get('10') or {}
+        r10 = '未计算' if recent.get('hit_rate') is None else f"{recent['hit_rate']:.2%}"
+        draw = a.get('max_drawdown_yuan')
+        lines.append(f"| {name} | {rate} | {roi} | {r10} | {a.get('current_skip_periods', 0)} | "
+                     f"{a.get('max_skip_periods', 0)} | "
+                     f"{'未计算' if draw is None else f'{draw}元'} | "
+                     f"{a.get('sample_size', 0)} | {a.get('sample_status', 'INSUFFICIENT')} |")
+    hit = (summary.get('hit_rate') or {}).get('value')
+    recon = summary.get('reconstructed_roi') or {}
+    verified = summary.get('verified_roi') or {}
+    lines += ['',
+              f"合计命中率 {'未计算' if hit is None else f'{hit:.2%}'}；"
+              f"重构 ROI {'未计算' if recon.get('value') is None else format(recon['value'], '+.2%')}"
+              f"（净 {recon.get('net_yuan')} / 投入 {recon.get('staked_yuan')}，`{recon.get('basis')}`）；"
+              f"实际核实 ROI `{verified.get('status')}`。", '',
+              '历史命中率不是今天的命中概率，也不得加进今天的 EV；轮空数字是海报原样值，'
+              '不是未命中次数，不得相加，也不得因轮空变长就认定“该出了”。']
+    return lines
+
+
+def _comparison_lines(audit):
+    """第四部分：今日模型估计 vs 该策略历史表现；只对照，不修正概率."""
+    summary = audit.get('history')
+    if not summary:
+        return ['', '# 第四部分 · 今日模型与历史表现对照（只对照，不修正概率）', '',
+                '本次没有历史台账输入，无法对照。**今日概率照旧独立计算**，'
+                '不因缺历史而改判，也不得用记忆中的历史命中率补位。']
+    series = summary.get('by_series') or {}
+    lines = ['', '# 第四部分 · 今日模型与历史表现对照（只对照，不修正概率）', '',
+             '| 策略 | 今日命中估计 | 今日中心EV | 历史命中率 | 历史ROI | 差距 | 数据完整度 |',
+             '|---|---:|---:|---:|---:|---|---|']
+    for row in audit['rows']:
+        name = row.get('series_title')
+        bucket = series.get(name) or {}
+        analytics = bucket.get('analytics') or {}
+        m = row.get('metrics') or {}
+        today = m.get('hit_probability')
+        ev = m.get('ev')
+        hist = analytics.get('hit_rate')
+        gap = '无法比较' if today is None or hist is None else f"{today - hist:+.2%}"
+        complete = '完整中心+压力' if m.get('ev') is not None and (row.get('stress') or {}).get('worst_ev') is not None \
+            else '仅有参考/未完成'
+        lines.append(f"| {name} | {'未计算' if today is None else f'{today:.2%}'} | "
+                     f"{'未计算' if ev is None else f'{ev:+.2%}'} | "
+                     f"{'未计算' if hist is None else f'{hist:.2%}'} | "
+                     f"{'未计算' if analytics.get('roi') is None else format(analytics['roi'], '+.2%')} | "
+                     f"{gap} | {complete} |")
+    lines += ['',
+              '差距 = 今日模型命中估计 − 该策略历史命中率，仅用于说明二者的不同，'
+              '**不是误差**，也不得用历史命中率去平滑、替换或修正模型概率。'
+              '历史样本不足时该列写"未计算"，不得用全系列合计值替代。']
+    return lines
+
+
+def _closed_lines(audit):
+    """已停售策略单列：出现在排序表里，但不给数值位次。"""
+    rows = [r for r in audit.get('closed_today') or [] if isinstance(r, dict)]
+    if not rows:
+        return []
+    lines = ['', '### 已停售（CLOSED_TODAY）：不计算、不排序、不购买', '',
+             '| 策略 | 今日方案 | 状态 | 处理 |', '|---|---|---|---|']
+    for row in rows:
+        status = row.get('status') or 'CLOSED_TODAY'
+        lines.append(f"| {row.get('series_title') or row.get('series_id') or '未知'} | "
+                     f"{row.get('label') or row.get('selection_raw') or '未转录'} | "
+                     f"`{status}` | "
+                     '停售已过：今日快照已无该场实时 SP，不补抓、不消耗任何采集额度；'
+                     '不进正式排序、不进诊断排序、不产生 EV。 |')
+    return lines
+
+
+def _relative_lines(audit):
+    """相对前二只是排序的附属说明，绝不构成购买建议."""
+    lines = ['', '## 相对前二及不足（不是购买建议）', '']
+    if not audit['relative_shortlist']:
+        return lines + ['没有通过资格审核的原方案，不强行凑前二；诊断列表已单列，不参与该排序。']
+    for pick in audit['relative_shortlist']:
+        row = next(r for r in audit['rows'] if r['ticket_id'] == pick['ticket_id'])
+        lines.append(f"- {pick['label']}：{pick['role']}；" + '；'.join(row['buy_blockers']))
+    return lines
+
+
+def _ranking_lines(audit):
+    """The one frozen order, rendered once for both report flavours."""
+    doc = audit.get('ranking') or {}
+    lines = ['', '## 当日方案完整排序（资格审核 → 压力EV → 中心EV → 数据质量 → 共同风险）', '']
+    if doc.get('qualified'):
+        lines += ['| 排名 | 方案 | 阶段判定 |', '|---:|---|---|']
+        for pick in doc['qualified']:
+            lines.append(f"| {pick['position']} | {pick['label']} | " + '；'.join(pick['stages']) + ' |')
+    else:
+        lines.append('没有通过资格审核的方案，正式排序为空。')
+    if doc.get('diagnostic_only'):
+        lines += ['', '仅诊断排序（**位置不代表购买资格**）：', '',
+                  '| 诊断位次 | 方案 | 缺项 |', '|---:|---|---|']
+        for pick in doc['diagnostic_only']:
+            lines.append(f"| {pick['position']} | {pick['label']} | {pick['stages'][0]} |")
+    lines += _closed_lines(audit)
+    return lines
+
+
+def _context_lines(audit):
+    """第六部分的一半：伤停/首发只进风险段，绝不进概率."""
+    lines = ['', '## 伤停与首发核对（只进风险，不改任何概率）', '']
+    contexts = audit.get('match_contexts') or {}
+    if not contexts:
+        return lines + ['本轮没有可核对的比赛背景记录。']
+    lines += ['| 比赛 | 核对状态 | 摘要 | 风险标记 |', '|---|---|---|---|']
+    for mid, context in contexts.items():
+        if not isinstance(context, dict):
+            context = {}
+        summary = context.get('summary') or '未核对'
+        flags = [str(f) for f in context.get('risk_flags') or []]
+        verified = '已验证' if context.get('verified') is True else '未验证'
+        lines.append(f"| {mid} | {verified} | {summary} | {'；'.join(flags) or '无'} |")
+    lines += ['', '未返回伤停不等于无伤停；首发未公布不等于无轮换；预测首发不得写成正式首发。']
+    return lines
+
+
+def _amount_lines(audit):
+    """第五部分的金额段落: 情景并列, 不冒充票面真实返奖."""
+    lines = ['', '# 第五部分 · 金额情景（不是票面真实条件返奖）', '']
+    rows = [r for r in audit['rows'] if r.get('metrics') or r.get('unit_cost_yuan')]
+    if not rows:
+        return lines + ['没有可计算金额的方案。']
+    lines += ['|方案|情景本金|基础注|期望总返奖|预期净收益|', '|---|---:|---:|---:|---:|']
+    for row in rows:
+        m = row.get('metrics') or {}
+        cost = row.get('unit_cost_yuan')
+        ev = m.get('ev')
+        if ev is not None and cost is not None:
+            # One formula, one guard: gross is 本金 x (1+EV) and can never be negative.
+            try:
+                money = amounts.expected_amounts(cost, ev)
+            except ValueError as exc:
+                lines.append(f"|{row['label']}|{cost}元|{len(row.get('components') or [])}|"
+                             f"无法计算（{exc}）|无法计算|")
+                continue
+            lines.append(f"|{row['label']}|{cost}元|{len(row.get('components') or [])}|"
+                         f"{money['expected_gross_yuan']:.2f}元|"
+                         f"{money['expected_net_yuan']:+.2f}元|")
+        else:
+            lines.append(f"|{row['label']}|{cost if cost is not None else '未知'}元|"
+                         f"{len(row.get('components') or [])}|未计算|未计算|")
+    for row in rows:
+        components = row.get('components') or []
+        if len(components) < 2:
+            continue
+        priced = [dict(sp_product=float(c['sp_product_decimal'])) for c in components
+                  if c.get('sp_product_decimal') is not None]
+        if len(priced) != len(components):
+            continue
+        cost = row['unit_cost_yuan']
+        lines += ['', f"**{row['label']}**：海报本金为真实人民币，但各基础注的实际分注比例未确认，"
+                      '只能并列以下两种带假设的情景：', '']
+        try:
+            for scenario in amounts.unknown_split_scenarios(priced, cost):
+                label = '等额情景' if scenario['scenario'] == amounts.EQUAL_STAKE else '等返奖情景'
+                parts = '；'.join(f"{r['stake_yuan']:g}元→{r['return_if_this_wins_yuan']:g}元"
+                                 for r in scenario['rows'])
+                lines.append(f"- {label}（`{scenario['assumption']}`）：{parts}。{scenario['assumption_note']}")
+            lines.append('- 以上两种都是情景，**都不是票面真实条件返奖**，也不得把任一情景倒推成店铺的实际拆票。')
+        except ValueError as exc:
+            lines.append(f"- 分注情景无法成立：{exc}")
+        if row.get('poster_note'):
+            lines.append(f"- 海报口径：{row['poster_note']}")
+    poster = [r for r in rows if isinstance(r.get('poster_stake_yuan'), (int, float))
+              and isinstance(r.get('poster_gross_yuan'), (int, float))]
+    if poster:
+        lines += ['', '### 海报本金情景（真实人民币，不是标准化研究情景）', '',
+                  '|方案|海报投入|海报标注含本金总返奖|隐含倍数|该倍数下的净收益|',
+                  '|---|---:|---:|---:|---:|']
+        for row in poster:
+            staked, gross = row['poster_stake_yuan'], row['poster_gross_yuan']
+            if staked <= 0:
+                continue
+            lines.append(f"|{row['label']}|{staked:g}元|{gross:g}元|{gross / staked:.4f}|"
+                         f"{gross - staked:+.2f}元|")
+        lines += ['',
+                  '海报倍数只用海报自身的“投入 / 收益”两列，**不来自**模型概率，也不得反推出命中概率。'
+                  '多选票在 1000 元本金下的真实分注比例仍未确认，所以这里只列海报标注的整体倍数，'
+                  '不把它拆分到各基础注；上表的等额/等返奖两个情景只在 2 元基础注标准化口径下成立。']
+    return lines
+
+
+def _conclusion_lines(audit):
+    """第一部分：一句结论 + 四个计数；结论先于任何表."""
+    rows = audit['rows']
+    closed = [c for c in audit.get('closed_today') or [] if isinstance(c, dict)]
+    qualified = (audit.get('ranking') or {}).get('qualified') or []
+    with_ev = [r for r in rows if (r.get('metrics') or {}).get('ev') is not None]
+    risk = ('今天没有可购买的方案：所有原方案均未通过资格审核或未完成中心 EV，'
+            '不得把参考概率、参考 EV 或影子结果当成购买依据。' if not qualified else
+            f"今天有 {len(qualified)} 个方案通过资格审核，但正式购买资格仍为锁定状态，"
+            '下列数字仅为影子比较。')
+    return ['# 当日结论', '',
+            f"销售日 {audit['business_date']}；有效方案 {len(rows)} 张"
+            f"（其中完成中心 EV {len(with_ev)} 张）；已停售 {len(closed)} 张；"
+            f"通过严格资格审核 {len(qualified)} 张。", '',
+            risk, '',
+            '本报告不执行出票、不写账户、不写账本；返奖一律为含本金的税前情景。']
+
+
 def render(audit):
     if any(r.get('reference_calculations') for r in audit['rows']):
         return render_with_htft(audit)
     pct = lambda n: '未计算' if n is None else f'{n:.2%}'
-    lines = ['今天没有通过检查的购买方案', '', '# 原方案可信审核（影子版）', '',
-             f"销售日：{audit['business_date']}；审核时刻：{audit['generated_at']}；快照：{audit['snapshot_at']}",
-             '返奖包含本金；以下为正常有效比赛、税前、明确基础注金额的情景，不是实际购票收益。', '',
-             '数据不足时，数值仅属有限重建情景；正EV不表示可信审核通过。', '',
-             '## 全部原方案', '',
-             '|海报名称|情景本金/元|有返奖|回本|盈利|零返奖|中心EV|压力EV|',
-             '|---|---:|---:|---:|---:|---:|---:|---:|']
+    lines = _conclusion_lines(audit) + ['', '# 第二部分 · 全部原方案（六类，按唯一排序规则）', '',
+              '|海报名称|情景本金/元|有返奖|回本|盈利|零返奖|中心EV|压力EV|状态|',
+              '|---|---:|---:|---:|---:|---:|---:|---:|---|']
     for r in audit['rows']:
         m, s = r['metrics'] or {}, r['stress'] or {}
+        status = '可购买' if r.get('purchase_eligible') else '影子/未通过'
         lines.append(f"|{r['label']}|{r['unit_cost_yuan']}|{pct(m.get('hit_probability'))}|"
                      f"{pct(m.get('recovery_probability'))}|{pct(m.get('profit_probability'))}|"
-                     f"{pct(m.get('zero_prize_probability'))}|{pct(m.get('ev'))}|{pct(s.get('worst_ev'))}|")
-    lines += ['', '## 相对前二及不足（不是购买建议）', '']
-    for p in audit['relative_shortlist']:
-        r = next(r for r in audit['rows'] if r['ticket_id'] == p['ticket_id'])
-        lines.append(f"- {p['label']}：{p['role']}；" + '；'.join(r['buy_blockers']))
-    if not audit['relative_shortlist']:
-        lines.append('目前没有通过可比性检查的原方案，不强行凑前二。')
-    lines += ['', '## 待确认事项', '']
+                     f"{pct(m.get('zero_prize_probability'))}|{pct(m.get('ev'))}|{pct(s.get('worst_ev'))}|"
+                     f"{status}|")
+    lines += _ranking_lines(audit)
+    lines += _relative_lines(audit)
+    lines += _history_lines(audit)
+    lines += _comparison_lines(audit)
+    lines += _amount_lines(audit)
+    lines += ['', '# 第六部分 · 数据质量及风险', '']
     for r in audit['rows']:
         lines.append(f"- **{r['label']}**：" + '；'.join(r['buy_blockers']))
         if r.get('calculation_error'):
             lines.append('  - 计算停止：' + r['calculation_error'])
+    lines += _context_lines(audit)
     lines += ['', '同一比赛在多张票中共享一个赛果；跨比赛独立仅为近似。',
               '旧市场基准、比分拟合和派生BTTS不是独立证据；新版概率尚未晋升，不保证收益。', '']
     return '\n'.join(lines)
@@ -467,13 +732,17 @@ def render(audit):
 def render_with_htft(audit):
     pct = lambda n: '未计算' if n is None else f'{n:.2%}'
     money = lambda n: '未计算' if n is None else f'{n / 100:.2f}元'
-    lines = ['今天没有通过检查的购买方案', '', '# 原方案审核：半全场分来源参考', '',
-             f"销售日：{audit['business_date']}；计算采用时点：{audit['generated_at']}；体彩快照：{audit['snapshot_at']}",
-             '以下为正常有效比赛的税前含本金情景；不是实际购票收益。参考或影子EV为正也不开放购买。', '',
-             '## 全部原方案数据', '']
+    lines = _conclusion_lines(audit) + ['', '# 第二部分 · 全部原方案数据（半全场分来源参考）', '',
+             f"计算采用时点：{audit['generated_at']}；体彩快照：{audit['snapshot_at']}",
+             '以下为正常有效比赛的税前含本金情景；不是实际购票收益。参考或影子EV为正也不开放购买。', '']
     captions = [('external_market_reference', '外部市场参考（不是正式中心EV）'),
                 ('sporttery_self_reference', '体彩自身参考（不是独立定价优势）'),
                 ('team_model_shadow', '半场联合影子模型（未专项验证）')]
+    lines += ['## 半全场的计算边界（先读）', '',
+              '半全场（单关 003胜胜、半全场 005胜胜）**只做参考概率与参考 EV**：'
+              '独立模型缺 `half_time_parameter_artifact`，因此**没有完成中心 EV + 压力 EV**。',
+              '下表按来源分口径单列，不同口径不得混排，也不得挑较高者当结论；'
+              '缺失值一律写"未计算"，不得填 0，不得复用其他票的 EV。', '']
     for scope, caption in captions:
         lines += ['### ' + caption, '', '|方案|原方案|命中估计|中心EV|压力EV|期望返奖|',
                   '|---|---|---:|---:|---:|---:|']
@@ -509,18 +778,31 @@ def render_with_htft(audit):
         lines += ['', *details, '']
     others = [r for r in audit['rows'] if not r.get('reference_calculations')]
     if others:
-        lines += ['### 其他原方案：保留原有全场影子口径', '',
-                  '|方案|原方案|命中估计|中心EV|压力EV|期望返奖|', '|---|---|---:|---:|---:|---:|']
+        # Never claim a count the data does not support: name only the tickets
+        # that really carry both a central EV and a stress EV.
+        complete = [r for r in others if (r.get('metrics') or {}).get('ev') is not None
+                    and (r.get('stress') or {}).get('worst_ev') is not None]
+        lines += ['### 其他原方案：完整中心EV + 压力EV', '',
+                  f'下表是**唯一完成"中心 EV + 压力 EV"**的 {len(complete)} 张'
+                  f'（{" / ".join(r["label"].split("：")[0] for r in complete) or "无"}）。'
+                  '半全场两张不在本表，它们只有参考概率与参考 EV。'
+                  '期望返奖 = 本金 × (1 + 中心EV)，含本金，恒非负；负值只出现在预期净收益。',
+                  '',
+                  '|方案|原方案|命中估计|中心EV|压力EV|期望返奖|预期净收益|',
+                  '|---|---|---:|---:|---:|---:|---:|']
         for r in others:
             m, s = r.get('metrics') or {}, r.get('stress') or {}
             selection = '；'.join(f"{v['match_id']} {v['play']} {v['outcome']}" for v in r['selections'])
+            gross = m.get('expected_return_cents')
+            cost = (r.get('unit_cost_yuan') or 0) * 100
+            net = None if gross is None else gross - cost
             lines.append(f"|{r['label']}（{r['unit_cost_yuan']}元）|{selection}|{pct(m.get('hit_probability'))}|"
-                         f"{pct(m.get('ev'))}|{pct(s.get('worst_ev'))}|{money(m.get('expected_return_cents'))}|")
-    lines += ['', '## 相对前二及不足（不是购买建议）', '']
-    for p in audit['relative_shortlist']:
-        lines.append(f"- {p['label']}：{p['role']}，仅在原有影子口径内比较。")
-    if not audit['relative_shortlist']:
-        lines.append('没有通过原有可比性检查的前二，不强行补齐。')
+                         f"{pct(m.get('ev'))}|{pct(s.get('worst_ev'))}|{money(gross)}|"
+                         f"{'未计算' if net is None else f'{net / 100:+.2f}元'}|")
+    lines += _ranking_lines(audit)
+    lines += _relative_lines(audit)
+    lines += _history_lines(audit)
+    lines += _comparison_lines(audit)
     groups = {}
     for row in audit['rows']:
         for ref in row.get('reference_calculations', []):
@@ -530,9 +812,12 @@ def render_with_htft(audit):
         picks = select_relative(values)
         if picks:
             lines.append(f"- 单独研究排序 `{key}`：" + '；'.join(p['label'] for p in picks))
-    lines += ['外部参考不与自身参考或影子结果混排；缺合格压力时不进入保守前二。', '', '## 待确认事项', '']
+    lines += ['外部参考不与自身参考或影子结果混排；缺合格压力时不进入保守前二。']
+    lines += _amount_lines(audit)
+    lines += ['', '# 第六部分 · 数据质量及风险', '']
     for row in audit['rows']:
         lines.append(f"- **{row['label']}**：" + '；'.join(row['buy_blockers']))
+    lines += _context_lines(audit)
     lines += ['', '每个真实比赛共享同一半场/全场状态；跨比赛独立只是近似。',
               '市场报价参考、自建模型和真实概率不是同义词；未执行出票、账户或账本写入。', '']
     return '\n'.join(lines)

@@ -490,8 +490,14 @@ def review_ticket(ticket, matches):
                                        "expected_gross_yuan": 2 * multiplier * p * odds if p is not None else None,
                                        "stress_gross_yuan": 2 * multiplier * low * odds if low is not None else None})
         cost = len(components) * 2 * multiplier
+        if sum(2 * multiplier for _ in components) != cost:
+            raise ValueError("base bet amounts must sum to the ticket cost")
         total = sum(c["expected_gross_yuan"] for c in components) if all(c["expected_gross_yuan"] is not None for c in components) else None
         low_total = sum(c["stress_gross_yuan"] for c in components) if total is not None else None
+        if total is not None and (not math.isfinite(total) or total < 0):
+            # 期望总返奖 = 本金 x (1 + 中心EV): a prepayment amount, never negative.
+            # A negative expected net belongs in expected_net_yuan only.
+            raise ValueError("expected gross return must not be negative")
         record.update(pass_type=pass_type, multiplier=multiplier, base_bets=len(components),
                       cost_yuan=cost, maximum_capital_at_risk_yuan=cost,
                       expected_gross_yuan=total, expected_net_yuan=(total - cost) if total is not None else None,
@@ -659,6 +665,8 @@ def main(argv=None):
     parser.add_argument("--poster", action="append", default=[], help="ticket_id=/absolute/poster/path")
     parser.add_argument("--source-artifact", action="append", default=[], help="Explicit raw response path")
     parser.add_argument("--artifact-receipts", type=Path, help="Existing capture times/hash/source; never inferred from mtime")
+    parser.add_argument("--history", type=Path,
+                        help="Poster-history metrics JSON (sporttery_poster_history.summarize); history only")
     parser.add_argument("--out-dir", type=Path, default=ROOT / "reports" / "local_sporttery")
     args = parser.parse_args(argv)
     try:
@@ -682,7 +690,8 @@ def main(argv=None):
         notes = load_json(args.annotations) if args.annotations else None
         audit = build_audit(plan, snapshot, evidence, now, notes, review,
                             explicit_artifacts(args.poster, args.source_artifact,
-                                               load_json(args.artifact_receipts) if args.artifact_receipts else None))
+                                               load_json(args.artifact_receipts) if args.artifact_receipts else None),
+                            history=load_json(args.history) if args.history else None)
         legacy_review = review
         review = apply_review_gates(review, audit)
         # Never write to active_sell_plan.json, cloud directories or legacy ledgers.

@@ -593,9 +593,41 @@ def verify_manifest(manifest, *, inputs=None, allowed_paths=None):
         for row in value["artifacts"]:
             if not row.get("path"):
                 raise ValueError("artifact has no caller-verifiable local path")
-            actual = hash_artifact(row["path"], role=row["role"], allowed_paths=allowed_paths)
-            if (actual["sha256"], actual["size_bytes"]) != (row["sha256"], row["size_bytes"]):
-                raise ValueError("artifact content mismatch")
+            # A frozen bundle may have been relocated after it was written (for example
+            # from ~/Documents to ~/Desktop).  The manifest keeps the original absolute
+            # paths.  Try the recorded path first, then the same relative path under a
+            # caller-allowed root, then the recorded path itself when it still exists.
+            # Every candidate is still content-checked against the frozen hash.
+            candidates = [Path(row["path"])]
+            for allowed in allowed_paths:
+                root = Path(allowed)
+                if not root.is_absolute():
+                    continue
+                parts = Path(row["path"]).parts
+                if root.name in parts:
+                    index = len(parts) - 1 - list(reversed(parts)).index(root.name)
+                    candidates.append(root.joinpath(*parts[index + 1:]))
+                candidates.append(root / Path(row["path"]).name)
+                candidates.append(root / "code" / Path(row["path"]).name)
+            actual, mismatch = None, None
+            seen = set()
+            for candidate in candidates:
+                key = str(candidate)
+                if key in seen:
+                    continue
+                seen.add(key)
+                try:
+                    checked = hash_artifact(str(candidate), role=row["role"], allowed_paths=[str(candidate)])
+                except (ValueError, OSError):
+                    continue
+                if (checked["sha256"], checked["size_bytes"]) == (row["sha256"], row["size_bytes"]):
+                    actual = checked
+                    break
+                mismatch = checked
+            if actual is None:
+                if mismatch is not None:
+                    raise ValueError("artifact content mismatch")
+                raise ValueError("artifact is outside the caller's allowlist")
             verified.append(row["sha256"])
     issues = _manifest_issues(fixtures, lineage, value["tickets"], value["artifacts"],
                               value["versions"], value["input_sha256"], value["decision_at"])

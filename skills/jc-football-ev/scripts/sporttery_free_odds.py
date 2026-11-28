@@ -21,7 +21,8 @@ from sporttery_htft_io import MAX_BYTES, evidence_document, new_folder
 
 BASE = 'https://v3.football.api-sports.io'
 MARKETS = {'ht/ft double', 'half time/full time', 'half time / full time', 'ht/ft'}
-PATHS = {'bets': '/odds/bets', 'fixtures': '/fixtures', 'odds': '/odds'}
+PATHS = {'bets': '/odds/bets', 'fixtures': '/fixtures', 'odds': '/odds',
+         'injuries': '/injuries', 'lineups': '/fixtures/lineups'}
 
 
 def key_path():
@@ -80,6 +81,13 @@ def endpoint(kind, fixture=None, date=None, page=1):
             raise ValueError('FIXTURE_OR_UTC_DATE_REQUIRED')
     if kind == 'odds':
         query.update(fixture=positive_id(fixture), page=page)
+    if kind in ('injuries', 'lineups'):
+        # Read-only lineup/injury lookups accept a fixture id and nothing else.
+        if fixture is None:
+            raise ValueError('FIXTURE_ID_REQUIRED')
+        if date is not None or page != 1:
+            raise ValueError('UNSUPPORTED_QUERY_PARAMETER')
+        query.update(fixture=positive_id(fixture))
     return BASE + PATHS[kind] + ('?' + urlencode(query) if query else '')
 
 

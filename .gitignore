@@ -78,3 +78,4 @@ skills/jc-football-ev/.env
 !/reports/**/.gitkeep
 !/reports/README.md
 # 如需公开脱敏示例，请放到 data/examples/ 或 data/fixtures/（白名单）
+.slim/deepwork/

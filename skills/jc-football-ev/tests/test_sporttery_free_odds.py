@@ -163,3 +163,31 @@ class FreeOddsTests(unittest.TestCase):
             r = api.capture('bets', 'synthetic_private_key')
         self.assertEqual(r['status'], 'blocked')
         self.assertEqual(r['reason_code'], 'PROVIDER_ERROR_CHECK_FREE_SEASON_OR_QUOTA')
+
+
+class ReadOnlyLineupEndpointTests(unittest.TestCase):
+    def test_injury_and_lineup_paths(self):
+        self.assertEqual(api.endpoint('injuries', 1575237),
+                         api.BASE + '/injuries?fixture=1575237')
+        self.assertEqual(api.endpoint('lineups', 1575237),
+                         api.BASE + '/fixtures/lineups?fixture=1575237')
+
+    def test_lineup_kinds_require_fixture_id(self):
+        for kind in ('injuries', 'lineups'):
+            for fid in (None, 0, -3, '../injuries', True):
+                with self.assertRaises(ValueError):
+                    api.endpoint(kind, fid)
+
+    def test_lineup_kinds_reject_extra_query_parameters(self):
+        for kind in ('injuries', 'lineups'):
+            with self.assertRaises(ValueError):
+                api.endpoint(kind, 42, date='2026-11-27')
+            with self.assertRaises(ValueError):
+                api.endpoint(kind, 42, page=2)
+
+    def test_capture_still_needs_a_key_for_new_kinds(self):
+        with mock.patch.object(api, 'build_opener', side_effect=AssertionError('no network')):
+            for kind in ('injuries', 'lineups'):
+                r = api.capture(kind, None, fixture=1575237)
+                self.assertEqual(r['reason_code'], 'FREE_API_KEY_REQUIRED')
+                self.assertEqual(r['source_url'], api.endpoint(kind, fixture=1575237))

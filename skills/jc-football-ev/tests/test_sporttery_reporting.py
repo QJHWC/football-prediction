@@ -92,12 +92,17 @@ class NameAndGateTests(unittest.TestCase):
     def test_purchase_limit_and_relative_ranking_do_not_leak(self):
         row = self.build(*self.positive())["rows"][0]
         rows = [dict(copy.deepcopy(row), ticket_id=str(i), series_id=str(i), label=str(i)) for i in range(4)]
+        # Equal stress EV for all four; row 0 gets the best hit estimate but a
+        # negative central EV. Hit probability is no longer a primary sort key,
+        # so a high floor_hit must not buy the top slot any more.
         rows[0]["source_floor_hit"] = .99
         rows[0]["metrics"]["ev"] = -.2
         picks = mentor.purchase_recommendations(rows)
         self.assertEqual(len(picks), 2)
         self.assertNotIn("0", [p["ticket_id"] for p in picks])
-        self.assertEqual(mentor.relative_shortlist(rows)[0]["ticket_id"], "0")
+        self.assertNotEqual(mentor.relative_shortlist(rows)[0]["ticket_id"], "0")
+        # ...and the relative list itself still confers no purchase permission.
+        self.assertNotIn("0", [p["ticket_id"] for p in mentor.relative_shortlist(rows)])
 
     def test_stale_same_lineage_does_not_shadow_accepted_reference(self):
         raw, snapshot, evidence, plan, _, notes = old.IntegrationTests().setup_report()
@@ -140,8 +145,16 @@ class NameAndGateTests(unittest.TestCase):
             with mock.patch.object(mentor, "source_scenarios", side_effect=source):
                 result = mentor.build_mentor(review, data["history"], notes, data["evidence"], now)
             self.assertEqual(result["purchase_recommendations"], [])
-            self.assertEqual([p["series_title"] for p in result["relative_shortlist"]], ["战鹰", "高进球"])
-            self.assertEqual([r["series_title"] for r in result["rows"]], list(SERIES_TITLES.values()))
+            # Stage order is 资格 → 压力EV → 中心EV → 数据质量 → 共同风险. On this
+            # frozen day 高进球 has the better stress EV (-0.3837 vs -0.4018), so the
+            # pair swapped from the retired hit-first order; the pair itself is stable.
+            self.assertEqual([p["series_title"] for p in result["relative_shortlist"]], ["高进球", "战鹰"])
+            # Six canonical series exist but this frozen day carried five posters,
+            # so compare the rows against their canonical order, not the full list.
+            order = list(SERIES_TITLES.values())
+            titles = [r["series_title"] for r in result["rows"]]
+            self.assertEqual(titles, [t for t in order if t in titles])
+            self.assertEqual(len(titles), 5)
             for row in result["rows"]:
                 self.assertEqual(row["metrics"], expected[row["ticket_id"]]["metrics"])
                 self.assertEqual(row["history"], expected[row["ticket_id"]]["history"])

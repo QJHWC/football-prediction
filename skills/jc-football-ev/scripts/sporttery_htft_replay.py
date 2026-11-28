@@ -35,13 +35,24 @@ def replay_directory(args, folder):
         artifacts.append(str(Path(args.external_evidence).resolve()))
     baseline = local.build_review(plan, snapshot, original_evidence, now)
     legacy_path = root / 'legacy_review.json'
-    baseline_verified = baseline == local.load_json(legacy_path) if legacy_path.exists() else None
+    # Byte-exact replay of a frozen bundle is only possible on the exact code
+    # version that produced it, so compare the *results* and report the code
+    # hashes separately. Otherwise any later edit — even an output-neutral
+    # safeguard — would silently mark every historical bundle as unverified.
+    code_matches_frozen = None
+    baseline_verified = None
+    if legacy_path.exists():
+        frozen = local.load_json(legacy_path)
+        code_matches_frozen = baseline.get('code_sha256') == frozen.get('code_sha256')
+        strip = lambda review: {k: v for k, v in review.items() if k != 'code_sha256'}
+        baseline_verified = strip(baseline) == strip(frozen)
     review = local.build_review(plan, snapshot, evidence, now)
     audit = trust.build_audit(plan, snapshot, evidence, now, annotations, review,
                               trust.explicit_artifacts(source_args=artifacts))
     audit['reconstruction'] = dict(recomputed_at=datetime.now(timezone.utc).isoformat(),
         parent_run=str(root), parent_mentor_sha256=local.digest(old),
         original_decision_at=now.isoformat(), legacy_review_exact_replay=baseline_verified,
+        code_matches_frozen=code_matches_frozen, compared_excluding_code_sha256=True,
         not_an_original_published_forecast=True, retrospective_new_code=True)
     upgraded = trust.apply_review_gates(review, audit)
     history = read('history') if (root / 'history.json').exists() else None

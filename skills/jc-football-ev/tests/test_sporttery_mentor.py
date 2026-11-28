@@ -150,18 +150,37 @@ class IntegrationTests(unittest.TestCase):
             local.reference_model(ref, fixtures.NOW, fixtures.NOW + timedelta(hours=3), 0)
 
     def test_relative_picks_do_not_flip_negative_ev_buy_gate(self):
-        def r(name, p, ev):
-            return dict(ticket_id=name, metrics={}, unavailable=False, source_floor_hit=p,
-                        source_floor_ev=ev, history={}, interpretation_pending=False,
-                        buy_qualified=False)
+        def r(name, p, ev, **extra):
+            value = dict(ticket_id=name, unavailable=False, source_floor_hit=p,
+                         source_floor_ev=ev, history={}, interpretation_pending=False,
+                         buy_qualified=False, metrics={"ev": ev})
+            value.update(extra)
+            return value
         rows = [r("A", .7, -.3), r("B", .4, -.1), r("C", .5, -.2)]
-        for value in rows:
-            value["metrics"] = {"ev": value["source_floor_ev"]}
+        # Negative EV is a purchase outcome, not a ranking gate, so all three qualify.
         result = mentor.relative_shortlist(rows)
-        self.assertEqual([p["ticket_id"] for p in result], ["A", "B"])
+        self.assertEqual([p["ticket_id"] for p in result], ["B", "C"])
         self.assertTrue(all(not p["buy_qualified"] for p in result))
         rows[0]["unavailable"] = True
         self.assertNotIn("A", [p["ticket_id"] for p in mentor.relative_shortlist(rows)])
+
+    def test_hit_probability_no_longer_outranks_ev(self):
+        # The retired "命中优先 / 价格优先" pair produced two contradictory orders.
+        def r(name, p, ev, stress):
+            return dict(ticket_id=name, unavailable=False, source_floor_hit=p,
+                        source_floor_ev=ev, history={}, interpretation_pending=False,
+                        buy_qualified=False, metrics={"ev": ev},
+                        stress={"worst_ev": stress, "worst_hit_probability": p})
+        rows = [r("safe", .80, -.30, -.40), r("priced", .45, -.05, -.08)]
+        self.assertEqual([p["ticket_id"] for p in mentor.relative_shortlist(rows)],
+                         ["priced", "safe"])
+
+    def test_relative_shortlist_states_all_five_stages(self):
+        rows = [dict(ticket_id="x", label="单关", unavailable=False, metrics={"ev": .1},
+                     stress={"worst_ev": -.05}, buy_qualified=True)]
+        pick = mentor.relative_shortlist(rows)[0]
+        self.assertEqual(len(pick["stages"]), 5)
+        self.assertTrue(pick["stages"][0].startswith("1资格"))
 
     def test_history_changes_do_not_change_today_probabilities(self):
         _, _, evidence, _, review, notes = self.setup_report()
