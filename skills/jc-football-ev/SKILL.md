@@ -248,3 +248,48 @@ python3 skills/jc-football-ev/scripts/sporttery_match_context.py \
 ## 历史代码隔离
 
 [旧世界杯/云端规则存档](references/legacy_worldcup_skill.md) 仅用于用户明确要求的历史复盘或旧交易系统维护。当前体彩任务不要调用 `run_daily_sporttery.py` 的旧资金默认值、`daily_scoreline_evaluator.py` 的云端输出、`prematch_pipeline.py` 的交易计划或任何 executor。旧文件保留不代表重新授权运行。
+
+## V3.1 历史赔率回放研究（SHADOW，已实测）
+
+结论：体彩历史赔率变化**可以拿到**且可按时点回放，但**没有因素通过样本外增量检验**。
+体彩去水价本身已校准良好（ECE≈0.03），任何自建模型必须先赢过它。
+完整报告见 `reports/research/v3.1_sporttery_replay/README.md`。
+
+日常运行**不需要**重跑这项研究，也**不得**因为研究报告存在就改变当日概率、EV 或排序。
+
+### 已确认可用的历史接口
+
+`getOddsHistoryV1.qry?matchId=<id>&poolCode=had,hhad,ttg,crs,hafu`：
+返回各玩法的完整赔率变化序列，每条带体彩自己的 `updateDate`/`updateTime`（北京时间，秒级）。
+`list[0]` 是**最新**，`list[-1]` 是**初盘**。实测最早可追溯 2025-02-21。
+
+`poolCode` 决定填充哪个 List，未请求的玩法返回空数组。`singleList` 给出各玩法单关资格。
+
+### 已确认不可用（不要重复尝试）
+
+| 目标 | 结论 |
+|---|---|
+| 历史赛果 | 无可用接口；`getMatchResultV1` 返回的是无关球队战绩 |
+| 历史停售时间 | `sellEndDate`/`sellEndTime` 历史为空串 |
+| 历史比赛清单索引 | 无；`getMatchListV1` 只保留当日，只能扫描 matchId |
+| API-Football 2025+ 赛季 | 免费档拒绝（`errors.plan`） |
+| 阵容/伤停历史 | 不可用 |
+
+### 回放的时点锚点
+
+官方停售时间拿不到，锚点用**该场最后一条存档报价**再往前推 N 小时。
+这比停售时间更早，方向安全，但报告中必须写"锚点是最后存档报价"，
+**不得**写成"停售前 N 小时"。
+
+### 必须遵守的研究纪律
+
+1. 回放只用 `stamp <= decision` 的报价；决策早于首条报价时返回缺失，**不得**用初盘回填。
+2. 体彩中文队名与外部英文队名必须通过**可审计的两轮法**解析（价格子集指派 + 名字投票），
+   不得用名字模糊匹配，也不得用"最近价格"单场匹配——后者会把市场形状相同的两场互相顶替。
+3. 名字证据不足时判定 `unmapped` 并丢弃，**不得猜**。
+4. `BLOCKED` 表示数据不存在，不等于效应为零；两者不得混写。
+5. 腿级命中率不得当作整票命中率引用。
+6. 赔率变化**不得**解释为资金流；体彩不公开成交量。
+7. 研究脚本（`sporttery_replay_*.py`、`sporttery_history_collect.py`、
+   `sporttery_gateway_probe*.py`、`sporttery_universe_probe.py`）
+   **不在** `manifest.versions.code` 的 22 个文件内，改它们不改变生产决策路径。
