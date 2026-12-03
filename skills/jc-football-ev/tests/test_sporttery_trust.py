@@ -69,15 +69,30 @@ class TrustTests(unittest.TestCase):
         self.assertEqual(one, two)
         self.assertNotIn('SALE_STATE_STALE', two)
 
-    def test_missing_semantics_amount_and_stale_are_explicit(self):
+    def test_missing_semantics_and_stale_are_explicit(self):
+        """A missing allocation flag is no longer a blocker on its own.
+
+        2026-12-02 the user confirmed every multi-choice ticket is split evenly
+        (USER_CONFIRMED_EQUAL_STAKE). Semantics and staleness still block.
+        """
         plan, snapshot, evidence, notes = inputs()
         notes['tickets'][0].update(semantics_confirmed=False, allocation_confirmed=False)
         snapshot['fetched_at'] = (f.NOW - timedelta(hours=1)).isoformat()
         report = trust.build_audit(plan, snapshot, evidence, f.NOW, notes)
         codes = report['rows'][0]['reason_codes']
-        for code in ('ODDS_STALE', 'STAKE_OR_PASS_MISSING', 'SELECTION_SEMANTICS_PENDING'):
+        for code in ('ODDS_STALE', 'SELECTION_SEMANTICS_PENDING'):
             self.assertIn(code, codes)
+        self.assertNotIn('STAKE_OR_PASS_MISSING', codes)
         self.assertEqual(report['purchase_recommendations'], [])
+
+    def test_unstated_pass_type_still_blocks(self):
+        """Even-split allocation does not excuse an unknown pass type or multiplier."""
+        plan, snapshot, evidence, notes = inputs()
+        plan['tickets'][0].pop('pass_type', None)
+        snap = copy.deepcopy(snapshot)
+        snap['fetched_at'] = f.NOW.isoformat()
+        report = trust.build_audit(plan, snap, evidence, f.NOW, notes)
+        self.assertIn('STAKE_OR_PASS_MISSING', report['rows'][0]['reason_codes'])
 
     def test_half_full_remains_unqualified(self):
         plan, snapshot, evidence, notes = inputs()

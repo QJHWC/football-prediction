@@ -1,0 +1,11 @@
+[Unit]
+Description=Retry jc-football-ev notification outbox every minute for %i
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=60s
+AccuracySec=10s
+Unit=jc-notification-outbox@%i.service
+
+[Install]
+WantedBy=timers.target

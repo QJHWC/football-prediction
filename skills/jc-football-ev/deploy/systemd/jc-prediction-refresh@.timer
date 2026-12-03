@@ -1,0 +1,10 @@
+[Unit]
+Description=Check jc-football-ev prematch artifacts every 15 minutes for %i
+
+[Timer]
+OnCalendar=*:0/15
+AccuracySec=30s
+Unit=jc-prediction-refresh@%i.service
+
+[Install]
+WantedBy=timers.target

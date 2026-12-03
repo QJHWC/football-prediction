@@ -1,0 +1,28 @@
+[Unit]
+Description=jc-football-ev prematch prediction refresher for %i
+After=network-online.target
+Wants=network-online.target
+OnFailure=jc-notification-heartbeat@%i.service
+
+[Service]
+Type=oneshot
+User=%i
+Environment=PYTHONUNBUFFERED=1
+Environment=JC_SKILL_ROOT=/opt/jc-football-ev/current/skills/jc-football-ev
+Environment=JC_PREDICTION_SCRIPT=/opt/jc-football-ev/current/skills/jc-football-ev/scripts/daily_prediction_push.py
+Environment=JC_DATA_DIR=/var/lib/jc-football-ev/data
+Environment=JC_REPORT_DIR=/var/lib/jc-football-ev/reports
+Environment=JC_OUTBOX_DB=/var/lib/jc-football-ev/ops/notification_outbox.sqlite3
+Environment=JC_DOTENV=/opt/jc-football-ev/current/skills/jc-football-ev/.env
+EnvironmentFile=-/etc/jc-football-ev/prediction.env
+ExecStart=/usr/bin/python3 ${JC_PREDICTION_SCRIPT} --mode refresh --skill-root ${JC_SKILL_ROOT} --data-dir ${JC_DATA_DIR} --report-dir ${JC_REPORT_DIR} --outbox ${JC_OUTBOX_DB} --env ${JC_DOTENV}
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+RestrictSUIDSGID=true
+LockPersonality=true
+UMask=0077
+MemoryMax=256M
+CPUQuota=50%
+TimeoutStartSec=3min

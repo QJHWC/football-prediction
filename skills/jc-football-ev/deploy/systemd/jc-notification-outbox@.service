@@ -1,0 +1,25 @@
+[Unit]
+Description=jc-football-ev durable Feishu outbox sender for %i
+After=network-online.target
+Wants=network-online.target
+OnFailure=jc-notification-heartbeat@%i.service
+
+[Service]
+Type=oneshot
+User=%i
+Environment=PYTHONUNBUFFERED=1
+Environment=JC_OUTBOX_SCRIPT=/opt/jc-football-ev/current/skills/jc-football-ev/scripts/notification_outbox.py
+Environment=JC_OUTBOX_DB=/var/lib/jc-football-ev/ops/notification_outbox.sqlite3
+Environment=JC_DOTENV=/opt/jc-football-ev/current/skills/jc-football-ev/.env
+EnvironmentFile=-/etc/jc-football-ev/prediction.env
+ExecStart=/usr/bin/python3 ${JC_OUTBOX_SCRIPT} send --db ${JC_OUTBOX_DB} --env ${JC_DOTENV} --limit 20 --timeout 15
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+RestrictSUIDSGID=true
+LockPersonality=true
+UMask=0077
+MemoryMax=128M
+CPUQuota=30%
+TimeoutStartSec=2min

@@ -1,0 +1,11 @@
+[Unit]
+Description=Run jc-football-ev prediction overview at 20:30 Asia/Shanghai for %i
+
+[Timer]
+OnCalendar=*-*-* 20:30:00 Asia/Shanghai
+Persistent=true
+AccuracySec=30s
+Unit=jc-prediction-daily@%i.service
+
+[Install]
+WantedBy=timers.target

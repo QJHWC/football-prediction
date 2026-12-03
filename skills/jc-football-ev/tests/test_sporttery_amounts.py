@@ -60,8 +60,8 @@ class EqualStakeTests(unittest.TestCase):
         self.assertNotIn(1900, [r["return_if_this_wins_yuan"] for r in scenario["rows"]])
 
     def test_component_count_must_match_the_split(self):
-        # 4元 cannot be split into three base bets, so the split cannot be invented.
-        with self.assertRaisesRegex(ValueError, "not divisible"):
+        # 4元 cannot fund three 2元 base bets, so the split cannot be invented.
+        with self.assertRaisesRegex(ValueError, "too small|not divisible"):
             amounts.equal_stake([{"sp_product": 3.65}, {"sp_product": 4.0},
                                  {"sp_product": 2.1}], 4)
 

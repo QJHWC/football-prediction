@@ -23,6 +23,9 @@ import math
 EQUAL_STAKE = "EQUAL_STAKE_ASSUMED"
 EQUAL_RETURN = "EQUAL_RETURN_ASSUMED"
 KNOWN_SPLIT = "SHOP_SPLIT_PROVIDED"
+# 2026-12-02 the user confirmed the shop splits every multi-choice ticket evenly.
+# That is no longer an assumption to be hedged — it is the stated buying method.
+USER_CONFIRMED_EQUAL_STAKE = "USER_CONFIRMED_EQUAL_STAKE"
 
 BASE_BET_YUAN = 2
 
@@ -81,20 +84,68 @@ def _sp_products(components):
     return values
 
 
-def equal_stake(components, total_yuan):
-    """Even split. Each winning base bet returns its own stake × SP."""
+def split_evenly(total_yuan, parts, base_yuan=BASE_BET_YUAN):
+    """Split a stake into `parts` amounts that are each a multiple of `base_yuan`.
+
+    A 1000-yuan three-way ticket cannot be 333.33/333.33/333.33: the venue sells
+    in 2-yuan base bets, so the real split is 334/334/332. This returns the
+    amounts plus the rounding story so a report can state it instead of
+    pretending the thirds are exact.
+    """
+    if isinstance(parts, bool) or not isinstance(parts, int) or parts < 1:
+        raise ValueError("parts must be a positive integer")
+    total = _cents(total_yuan, "total_yuan")
+    base = _cents(base_yuan, "base_yuan")
+    if base <= 0 or total % base:
+        raise ValueError(f"total stake is not a multiple of the {base_yuan:g}-yuan base bet")
+    units = total // base
+    share, remainder = divmod(units, parts)
+    if share < 1:
+        raise ValueError("total stake is too small to fund every base bet")
+    cent_amounts = []
+    for index in range(parts):
+        extra = 1 if index < remainder else 0
+        cent_amounts.append((share + extra) * base)
+    return dict(total_cents=total, base_cents=base, parts=parts,
+                cent_amounts=cent_amounts,
+                yuan_amounts=[c / 100 for c in cent_amounts],
+                exact=remainder == 0,
+                remainder_base_bets=remainder,
+                note=("等额可分" if remainder == 0 else
+                      f"{parts} 注无法完全等分：{remainder} 注各多 1 个 {base_yuan:g} 元基础注"))
+
+
+def equal_stake(components, total_yuan, *, user_confirmed=False):
+    """Even split. Each winning base bet returns its own stake × SP.
+
+    `user_confirmed=True` marks the split as the shop's stated method
+    (`USER_CONFIRMED_EQUAL_STAKE`, 2026-12-02) rather than an assumption. The
+    arithmetic is identical; only the provenance label changes, so a report can
+    stop hedging without pretending the number became more precise.
+
+    When the stake cannot divide into equal 2-yuan base bets (a 1000-yuan
+    three-way ticket is the common case), the remainder is spread one base bet
+    at a time and reported, never silently rounded away.
+    """
     sps = _sp_products(components)
-    amounts = validate_split(len(sps), total_yuan)
+    split = split_evenly(total_yuan, len(sps))
+    amounts = split["yuan_amounts"]
     rows = [dict(index=i, stake_yuan=amounts[i], sp_product=sps[i],
                  return_if_this_wins_yuan=round(amounts[i] * sps[i], 2))
             for i in range(len(amounts))]
     returns = [row["return_if_this_wins_yuan"] for row in rows]
+    scenario = USER_CONFIRMED_EQUAL_STAKE if user_confirmed else EQUAL_STAKE
+    note = ("用户已确认店铺按等额分配本金（2026-12-02）。"
+            if user_confirmed else
+            "假设店铺把本金等额分到每个基础注；这是情景，不是票面事实。")
+    if not split["exact"]:
+        note += f" {split['note']}。"
     return dict(
-        scenario=EQUAL_STAKE, assumption=EQUAL_STAKE, split_known=False,
-        assumption_note="假设店铺把本金等额分到每个基础注；这是情景，不是票面事实。",
+        scenario=scenario, assumption=scenario, split_known=False,
+        assumption_note=note,
         total_yuan=round(sum(amounts), 2), base_bets=len(amounts), rows=rows,
         best_case_return_yuan=max(returns), worst_win_return_yuan=min(returns),
-        loss_return_yuan=0.0)
+        loss_return_yuan=0.0, rounding=split)
 
 
 def equal_return(components, total_yuan):
@@ -145,9 +196,15 @@ def describe(scenarios):
     """Short Chinese lines for a report; no scenario is called the real payout."""
     lines = []
     for scenario in scenarios:
-        label = "等额情景" if scenario["scenario"] == EQUAL_STAKE else "等返奖情景"
+        if scenario["scenario"] == USER_CONFIRMED_EQUAL_STAKE:
+            label = "等额分配（用户已确认）"
+        elif scenario["scenario"] == EQUAL_STAKE:
+            label = "等额情景"
+        else:
+            label = "等返奖情景"
         lines.append(f"{label}：本金 {scenario['total_yuan']:.2f}元 / {scenario['base_bets']}注；"
                      f"命中回收 {scenario['worst_win_return_yuan']:.2f}–"
                      f"{scenario['best_case_return_yuan']:.2f}元；{scenario['assumption_note']}")
-    lines.append("多选票实际分注未知时，以上两种情景都不是票面真实条件返奖。")
+    if not any(s["scenario"] == USER_CONFIRMED_EQUAL_STAKE for s in scenarios):
+        lines.append("多选票实际分注未知时，以上两种情景都不是票面真实条件返奖。")
     return lines

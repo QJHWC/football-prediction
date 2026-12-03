@@ -1,0 +1,11 @@
+[Unit]
+Description=Check jc-football-ev notification health every five minutes for %i
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+AccuracySec=30s
+Unit=jc-notification-heartbeat@%i.service
+
+[Install]
+WantedBy=timers.target

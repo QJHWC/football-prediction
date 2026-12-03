@@ -404,12 +404,43 @@ def canonical_pass(value):
     return key, sizes
 
 
+BQC_OUTCOMES = ("胜胜", "胜平", "胜负", "平胜", "平平", "平负", "负胜", "负平", "负负")
+SPF_SHORTHAND = {"胜": "主胜", "平": "平", "负": "客胜",
+                 "3": "主胜", "1": "平", "0": "客胜"}
+
+
+def infer_play(outcome):
+    """Derive the play from the option text alone.
+
+    The 2026-12-02 confirmation settled that a poster's series title never picks
+    the play: `010胜` under a 半全场 header is still SPF. When the caller supplies
+    no play, the option text is the only evidence — a two-character HT/FT label
+    is BQC, `让X` is RQSPF, `N球`/`N/N球` is ZJQ, and a bare 胜/平/负 is SPF.
+    """
+    text = str(outcome).strip()
+    if text in BQC_OUTCOMES:
+        return "BQC"
+    if text.startswith("让"):
+        return "RQSPF"
+    if "球" in text:
+        return "ZJQ"
+    if text in SPF_SHORTHAND:
+        return "SPF"
+    return None
+
+
 def canonical_selection(selection):
+    declared = selection.get("play")
     play = {"胜平负": "SPF", "让球胜平负": "RQSPF", "比分": "BF",
-            "总进球": "ZJQ", "总进球数": "ZJQ", "半全场": "BQC"}.get(selection["play"], selection["play"])
+            "总进球": "ZJQ", "总进球数": "ZJQ", "半全场": "BQC"}.get(declared, declared)
     out = str(selection["outcome"]).replace("：", ":").replace("其他", "其它")
+    if play not in LABELS:
+        # No usable play was declared; fall back to the option text, never the title.
+        play = infer_play(out)
+        if play is None:
+            raise ValueError(f"无法由选项推断玩法 {out!r}; 请明确 play 或改用标准写法")
     if play == "SPF":
-        out = {"胜": "主胜", "负": "客胜", "3": "主胜", "1": "平", "0": "客胜"}.get(out, out)
+        out = SPF_SHORTHAND.get(out, out)
     if play not in LABELS or out not in LABELS[play]:
         raise ValueError(f"非法体彩选项 {play}/{out}; 没有Yes/No、晋级或x.5大小球")
     line = number(selection.get("handicap"), "RQSPF handicap") if play == "RQSPF" else 0
@@ -688,10 +719,11 @@ def main(argv=None):
         review = build_review(plan, snapshot, evidence, now)
         from sporttery_trust import apply_review_gates, build_audit, explicit_artifacts, freeze_outputs, render
         notes = load_json(args.annotations) if args.annotations else None
+        history = load_json(args.history) if args.history else None
         audit = build_audit(plan, snapshot, evidence, now, notes, review,
                             explicit_artifacts(args.poster, args.source_artifact,
                                                load_json(args.artifact_receipts) if args.artifact_receipts else None),
-                            history=load_json(args.history) if args.history else None)
+                            history=history)
         legacy_review = review
         review = apply_review_gates(review, audit)
         # Never write to active_sell_plan.json, cloud directories or legacy ledgers.
@@ -707,11 +739,26 @@ def main(argv=None):
         write_json(run / "mentor.json", audit)
         freeze_outputs(run, plan=plan, snapshot=snapshot,
                        evidence=evidence or dict(business_date=day, matches=[]), annotations=notes,
-                       review=review, audit=audit)
+                       review=review, audit=audit, history=history)
         (run / "review.md").write_text(render(audit), encoding="utf-8")
         print(f"本地评估完成：{len(review['matches'])}场 / {sum(len(m['rows']) for m in review['matches'])}选项 / {len(review['tickets'])}张方案")
+        # Two probability definitions survive into this run directory. Print the
+        # authoritative one and name the legacy one, so a console reader cannot
+        # quote `review.tickets[].ev` (v1 devig, still present after gating) as
+        # if it were the central EV shown in review.md.
+        ceiling = {row["ticket_id"]: (row.get("metrics") or {}).get("ev")
+                   for row in audit["rows"]}
         for ticket in review["tickets"]:
-            print(f"{ticket['id']}: {ticket['action']} | 本金 {fmt(ticket.get('cost_yuan'))}元 | EV {fmt(ticket.get('ev'),True)}")
+            central = ceiling.get(ticket["id"])
+            legacy = ticket.get("ev")
+            if central is None:
+                print(f"{ticket['id']}: {ticket['action']} | 本金 {fmt(ticket.get('cost_yuan'))}元"
+                      f" | 中心EV 未计算" + ("" if legacy is None else f" | 旧口径(参考) {fmt(legacy, True)}"))
+                continue
+            note = "" if legacy is None or abs(legacy - central) < 1e-9 else \
+                f" | 旧口径(不采用) {fmt(legacy, True)}"
+            print(f"{ticket['id']}: {ticket['action']} | 本金 {fmt(ticket.get('cost_yuan'))}元"
+                  f" | 中心EV {fmt(central, True)}{note}")
         print(f"报告：{run / 'review.md'}")
         for warning in review["warnings"]:
             print(warning)

@@ -79,3 +79,18 @@ skills/jc-football-ev/.env
 !/reports/README.md
 # 如需公开脱敏示例，请放到 data/examples/ 或 data/fixtures/（白名单）
 .slim/deepwork/
+
+# skills 内的运行数据与报告同样不进开源。
+# skills/jc-football-ev/data 曾达到 91MB（research_v3 的 84MB 数据库 + 鲸鱼画像 + 交易所快照），
+# 里面既有不含再分发授权的外部数据集，也有本地运行状态；reports 是每日运行产物。
+# 每日台账与冻结证据在本地完整保留，不因不上传而删除。
+/skills/*/data/**
+!/skills/*/data/README.md
+!/skills/*/data/examples/**
+!/skills/*/data/fixtures/**
+/skills/*/reports/**
+!/skills/*/reports/README.md
+
+# 冻结哈希清单随代码一起发布（不含数据），但个别 run 目录含原始响应，不进 Git
+/skills/*/reports/runtime_inventory/
+/skills/*/reports/live_monitor/

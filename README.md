@@ -57,6 +57,46 @@ python3 tools/ev_calculator.py --tickets <tickets.csv>
 - 历史回顾：逐期对照残差，回顾性残差不是预测能力。
 - 前瞻冻结：`generate` + `replay` 冻结目录（含源码/规则/输入/结果 hash）。
 
+## 体彩方案审核（jc-football-ev）要点
+
+详细规则见 `skills/jc-football-ev/SKILL.md` 与 `skills/jc-football-ev/references/`。
+
+**玩法由选项决定，不由海报系列名决定。** 「半全场」标题下的 `010胜` 仍是普通胜平负主胜；「单关」标题下的 `006胜胜` 才是半全场 BQC。解析实现见 `scripts/sporttery_local.py` 的 `infer_play` / `canonical_selection`。
+
+**多选默认等额分配**（`USER_CONFIRMED_EQUAL_STAKE`）。1000 元两选各 500，三选需按 2 元基础注舍入为 334/334/332，合计恒等于本金。
+
+**金额三口径分开**：`POSTER_REFERENCE`（海报参考）／`OFFICIAL_SP_SCENARIO`（官方 SP 条件返奖）／`LOCKED_TICKET_RETURN`（真实票据锁定 SP）。海报收益仅为快速参考，不等于到账金额。
+
+**历史统计双口径**（`scripts/sporttery_skip_streaks.py`）：
+
+- 已观察：只算本地有明确日期与方案的已结算记录。
+- 修正：把已确认缺失失败期次补进分母。确认缺失期次按 **MISS 且返奖 0** 计，因此增加失败期次**只会降低**净收益与 ROI，绝不增加总返奖。
+- 修正收益是「每期统一本金」的重构情景，**不是账户真实盈亏**。
+
+**轮空语义**：海报数字是截至该行的连续未中期数，不得相加。缺失期次用两套独立算法交叉核对（区间取最大 skip ／ skip 链自洽），两者一致才采信。
+
+**数据时效**：快照抓取时间 ≠ 单项报价更新时间。抓取新鲜只解决「抓取动作是否过时」，不解决各玩法报价自身陈旧。比赛仍在售且报价超阈值时应重抓；已停售或开赛则只保留赛前证据，禁止赛后重算。
+
+## 测试
+
+```bash
+PYTHONPATH=skills/jc-football-ev/scripts python3 -m pytest skills/jc-football-ev/tests -q
+```
+
+当前基线：**936 passed, 7 failed, 317 subtests**。
+
+7 项失败为既有的 Binance / Polymarket 遗留用例（`test_auto_trade_lessons`、`test_domain_execution_safety`、`test_pre_goal_scalp_strategy`），与体彩模块无关，未在本次发布中修复或跳过。
+
+体彩定向子集：`-k "sporttery or ev_consistency"` → **867 passed**。
+
+## 已知局限
+
+- BQC（半全场）独立模型缺 `half_time_parameter_artifact`，**正式中心 EV 与压力 EV 保持 `null`**；只提供外部九项、体彩自身去水与自建影子三条参考路线，均不开放购买。
+- 概率为 `sporttery-coherent-poisson` 影子路径，未经严格样本外晋升，购买门控始终锁定。
+- 压力 EV 是来源与参数敏感性情景的极值，**不是统计置信区间**。
+- 历史修正命中率（如 42.17%）依赖「缺失期次每期统一本金」假设，且更早期次方案无法还原，**不得当作完整历史或已验证结论**。
+- 外部多家报价常经同一聚合器，有效独立来源通常为 **1**。
+
 ## Linux.do
 
 感谢 [LINUX DO](https://linux.do) 社区提供开放的技术交流环境。README 顶部保留 LINUX DO 徽章，点击即可进入社区。该链接用于社区交流指引，不表示 LINUX DO 对本项目提供官方背书、担保或商业授权。

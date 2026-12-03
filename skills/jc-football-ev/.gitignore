@@ -19,12 +19,14 @@ __pycache__/
 .ruff_cache/
 
 # Generated runtime data. Only explicit, redacted fixtures/examples are trackable.
+# NOTE: a bare `!data/**/` re-includes every directory, which defeats the ignore
+# and let a 91MB research data tree become addable. Directory re-inclusion is
+# therefore limited to the whitelisted subdirectories only.
 data/**
-!data/
-!data/**/
-!data/**/.gitkeep
 !data/README.md
+!data/fixtures/
 !data/fixtures/**
+!data/examples/
 !data/examples/**
 
 # Explicit high-risk runtime paths (document intent even though data/** is ignored)

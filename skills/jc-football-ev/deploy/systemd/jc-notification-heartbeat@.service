@@ -1,0 +1,21 @@
+[Unit]
+Description=jc-football-ev notification deadman check for %i
+
+[Service]
+Type=oneshot
+User=%i
+Environment=PYTHONUNBUFFERED=1
+Environment=JC_OUTBOX_SCRIPT=/opt/jc-football-ev/current/skills/jc-football-ev/scripts/notification_outbox.py
+Environment=JC_OUTBOX_DB=/var/lib/jc-football-ev/ops/notification_outbox.sqlite3
+EnvironmentFile=-/etc/jc-football-ev/prediction.env
+ExecStart=/usr/bin/python3 ${JC_OUTBOX_SCRIPT} heartbeat --db ${JC_OUTBOX_DB} --max-pending-age 900 --max-sender-age 300
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+RestrictSUIDSGID=true
+LockPersonality=true
+UMask=0077
+MemoryMax=96M
+CPUQuota=20%
+TimeoutStartSec=30s

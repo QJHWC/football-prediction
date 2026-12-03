@@ -58,7 +58,11 @@ def ticket_data_codes(original, checked, note, raw_matches, snapshot, evidence, 
         codes.update(('ODDS_STALE', 'SALE_STATE_STALE'))
     if note.get('semantics_confirmed') is not True:
         codes.add('SELECTION_SEMANTICS_PENDING')
-    if note.get('allocation_confirmed') is not True or any(original.get(k) is None for k in ('multiplier', 'pass_type')):
+    # 2026-12-02 the user confirmed every multi-choice ticket is split evenly
+    # (USER_CONFIRMED_EQUAL_STAKE), so a missing allocation flag is no longer a
+    # blocker on its own. Pass type, multiplier and cost must still be stated —
+    # and a ticket whose stated cost disagrees with its expansion stays blocked.
+    if any(original.get(k) is None for k in ('multiplier', 'pass_type')):
         codes.add('STAKE_OR_PASS_MISSING')
     if original.get('shop_cost_yuan') is not None:
         try:
@@ -120,11 +124,22 @@ def select_relative(rows):
 
 
 def _history_summary(history):
-    """Accept a precomputed summary or raw ledger; never invent one."""
+    """Accept a precomputed summary or raw ledger; never invent one.
+
+    When a raw record list is supplied, the corrected (missing-streak) view is
+    computed here so section 3 always carries both the observed and corrected
+    numbers — printing only the observed ROI would flatter the shop.
+    """
     if history is None:
         return None
-    if not isinstance(history, dict) or not isinstance(history.get('by_series'), dict):
-        raise ValueError('history must be a sporttery_poster_history summary')
+    if not isinstance(history, dict):
+        raise ValueError('history must be a sporttery_poster_history summary or a records bundle')
+    if not isinstance(history.get('by_series'), dict):
+        records = history.get('records')
+        if not isinstance(records, list):
+            raise ValueError('history must be a sporttery_poster_history summary')
+        import sporttery_skip_streaks as streaks
+        history = {**history, 'corrected': streaks.summarise(records)}
     return history
 
 
@@ -510,9 +525,51 @@ def _history_lines(audit):
               f"合计命中率 {'未计算' if hit is None else f'{hit:.2%}'}；"
               f"重构 ROI {'未计算' if recon.get('value') is None else format(recon['value'], '+.2%')}"
               f"（净 {recon.get('net_yuan')} / 投入 {recon.get('staked_yuan')}，`{recon.get('basis')}`）；"
-              f"实际核实 ROI `{verified.get('status')}`。", '',
-              '历史命中率不是今天的命中概率，也不得加进今天的 EV；轮空数字是海报原样值，'
-              '不是未命中次数，不得相加，也不得因轮空变长就认定“该出了”。']
+              f"实际核实 ROI `{verified.get('status')}`。"]
+    corrected = summary.get('corrected') or {}
+    ctot = corrected.get('totals') or {}
+    lines.append('历史命中率不是今天的命中概率，也不得加进今天的 EV；轮空数字是海报原样值，'
+                 '不是未命中次数，不得相加，也不得因轮空变长就认定“该出了”。')
+    if ctot.get('corrected_settled'):
+        # The observed figure ignores periods the poster proved were misses but
+        # whose plans were never archived. Printing only the observed ROI flatters
+        # the shop, so the corrected view is mandatory, not optional.
+        rate = ctot.get('corrected_hit_rate')
+        net = ctot.get('corrected_net_yuan') or 0
+        staked = ctot.get('corrected_stake') or 0
+        roi = ctot.get('corrected_roi')
+        lines += ['',
+                  '**纳入已确认缺失失败期次后（修正口径）**', '',
+                  f"已观察 {ctot.get('settled', 0)} 期（命中 {ctot.get('hit', 0)}）"
+                  f"＋已确认缺失 {ctot.get('confirmed_missing', 0)} 期"
+                  f" = 修正 {ctot.get('corrected_settled', 0)} 期"
+                  f"（命中 {ctot.get('corrected_hit', 0)} / 未中 {ctot.get('corrected_miss', 0)}）；"
+                  f"修正命中率 {'未计算' if rate is None else format(rate, '.2%')}；"
+                  f"修正净收益 {net:+.0f} 元；修正投入 {staked:.0f} 元；"
+                  f"修正 ROI {'未计算' if roi is None else format(roi, '+.4%')}。", '',
+                  '| 策略 | 已观察命中率 | 已观察ROI | 已确认缺失 | 修正期数 | 修正命中率 | 修正净收益 | 修正ROI |',
+                  '|---|---:|---:|---:|---:|---:|---:|---:|']
+        for name in ordered:
+            bucket = (corrected.get('by_series') or {}).get(name)
+            if not bucket:
+                continue
+            observed_rate = bucket.get('observed_hit_rate')
+            observed_roi = bucket.get('observed_roi')
+            fixed_rate = bucket.get('corrected_hit_rate')
+            fixed_roi = bucket.get('corrected_roi')
+            lines.append(
+                f"| {name} | {'未计算' if observed_rate is None else format(observed_rate, '.2%')} | "
+                f"{'未计算' if observed_roi is None else format(observed_roi, '+.2%')} | "
+                f"{bucket.get('confirmed_missing_miss_count', 0)} | {bucket.get('corrected_settled', 0)} | "
+                f"{'未计算' if fixed_rate is None else format(fixed_rate, '.2%')} | "
+                f"{bucket.get('corrected_net_yuan', 0):+.0f}元 | "
+                f"{'未计算' if fixed_roi is None else format(fixed_roi, '+.2%')} |")
+        lines += ['',
+                  '确认缺失期次按 **MISS 且返奖 0** 计：增加失败期次只会降低净收益与 ROI，'
+                  '**绝不会增加总返奖**。已观察值不含这些期次，两者必须并列展示，'
+                  '不得只印修正前的高收益数字。',
+                  '修正值仍**不冒充完整历史命中率**：更早期次若海报只印一个数字，'
+                  '只能按该数字推断，无法还原具体方案、编号或本金。']
     return lines
 
 
@@ -649,19 +706,36 @@ def _amount_lines(audit):
         if len(priced) != len(components):
             continue
         cost = row['unit_cost_yuan']
-        lines += ['', f"**{row['label']}**：海报本金为真实人民币，但各基础注的实际分注比例未确认，"
-                      '只能并列以下两种带假设的情景：', '']
+        poster_stake = row.get('poster_stake_yuan')
+        # The 2026-12-02 confirmation fixed the split as even, so the split is no
+        # longer an open question. When a real poster stake exists we can state
+        # one confirmed allocation instead of two hedged scenarios.
+        if isinstance(poster_stake, (int, float)):
+            try:
+                confirmed = amounts.equal_stake(priced, poster_stake, user_confirmed=True)
+            except ValueError as exc:
+                lines += ['', f"**{row['label']}**：分注无法成立 —— {exc}"]
+                continue
+            parts = '；'.join(f"{r['stake_yuan']:g}元→{r['return_if_this_wins_yuan']:g}元"
+                             for r in confirmed['rows'])
+            lines += ['', f"**{row['label']}**（`{confirmed['scenario']}`）：{parts}。"
+                          f"{confirmed['assumption_note']}"]
+            if confirm_return := [r['return_if_this_wins_yuan'] for r in confirmed['rows']]:
+                lines.append(f"- 命中回收区间 {min(confirm_return):g}–{max(confirm_return):g} 元；"
+                             f"合计 {confirmed['total_yuan']:g} 元 / {confirmed['base_bets']} 注。")
+            if row.get('poster_note'):
+                lines.append(f"- 海报口径：{row['poster_note']}")
+            continue
+        lines += ['', f"**{row['label']}**：本票没有海报本金，只有 2 元单位情景；"
+                      '不把单位情景倒推成真实分注。']
         try:
             for scenario in amounts.unknown_split_scenarios(priced, cost):
                 label = '等额情景' if scenario['scenario'] == amounts.EQUAL_STAKE else '等返奖情景'
                 parts = '；'.join(f"{r['stake_yuan']:g}元→{r['return_if_this_wins_yuan']:g}元"
                                  for r in scenario['rows'])
                 lines.append(f"- {label}（`{scenario['assumption']}`）：{parts}。{scenario['assumption_note']}")
-            lines.append('- 以上两种都是情景，**都不是票面真实条件返奖**，也不得把任一情景倒推成店铺的实际拆票。')
         except ValueError as exc:
             lines.append(f"- 分注情景无法成立：{exc}")
-        if row.get('poster_note'):
-            lines.append(f"- 海报口径：{row['poster_note']}")
     poster = [r for r in rows if isinstance(r.get('poster_stake_yuan'), (int, float))
               and isinstance(r.get('poster_gross_yuan'), (int, float))]
     if poster:
@@ -739,7 +813,7 @@ def render_with_htft(audit):
                 ('sporttery_self_reference', '体彩自身参考（不是独立定价优势）'),
                 ('team_model_shadow', '半场联合影子模型（未专项验证）')]
     lines += ['## 半全场的计算边界（先读）', '',
-              '半全场（单关 003胜胜、半全场 005胜胜）**只做参考概率与参考 EV**：'
+              '含 BQC 的方案**只做参考概率与参考 EV**：'
               '独立模型缺 `half_time_parameter_artifact`，因此**没有完成中心 EV + 压力 EV**。',
               '下表按来源分口径单列，不同口径不得混排，也不得挑较高者当结论；'
               '缺失值一律写"未计算"，不得填 0，不得复用其他票的 EV。', '']

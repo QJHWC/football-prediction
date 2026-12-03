@@ -21,7 +21,9 @@ MODULES = {'sporttery_local', 'sporttery_mentor', 'sporttery_settlement', 'sport
            'sporttery_htft', 'sporttery_htft_review', 'sporttery_htft_data',
            'sporttery_htft_io', 'sporttery_htft_replay', 'sporttery_free_odds',
            'sporttery_ranking', 'sporttery_amounts', 'sporttery_history_audit',
-           'sporttery_match_context', 'sporttery_poster_history'}
+           'sporttery_match_context', 'sporttery_poster_history',
+           # Pure arithmetic over an already-built ledger; imports only datetime.
+           'sporttery_skip_streaks'}
 
 
 class IsolationTests(unittest.TestCase):
